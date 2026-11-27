@@ -593,3 +593,28 @@ func TestPrivateAddressNote(t *testing.T) {
 		}
 	}
 }
+
+// Fork addition (plan 54): the wizard's HTTPS step may switch the forward on;
+// the router is asked nothing until the wizard is done.
+func TestNoForwardBeforeTheWizardIsDone(t *testing.T) {
+	old := stillNewInstall
+	t.Cleanup(func() { stillNewInstall = old })
+	cfg := utils.HTTPConfig{HTTPPort: "2052", HTTPSPort: "2053", HTTPSCertificateMode: utils.HTTPSCertModeList["SELFSIGNED"], UPnP: utils.UPnPConfig{Enabled: true}}
+	count := func() int {
+		n := 0
+		for _, w := range makePlan(cfg, time.Now()).wants {
+			if strings.HasPrefix(w.key, "cosmos:") {
+				n++
+			}
+		}
+		return n
+	}
+	stillNewInstall = func() bool { return true }
+	if n := count(); n != 0 {
+		t.Errorf("while new: %d forwards of Cosmos' own ports wanted", n)
+	}
+	stillNewInstall = func() bool { return false }
+	if n := count(); n != 1 {
+		t.Errorf("set up: %d forwards wanted, want 1 (HTTPS)", n)
+	}
+}

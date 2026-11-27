@@ -10,6 +10,10 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 Merged into `custom` since `0.24.0-fork.41`, to be part of the next release:
 
+### Added
+- `install.sh` asks, on a terminal, what it cannot find out by itself: where the server stands, whether it should be reachable from the internet, what the router can do and whether its address changes, and which protection to install, each with a proposal that Enter takes. Answers given as options are not asked, and without a terminal or with `--yes` nothing is asked. At the end it prints the answers as options for an unattended run.
+- The first-run wizard reads those answers and proposes from them: plain HTTP from the home network for a server at home, the router's forward of HTTPS through UPnP when the router can do it (otherwise the exact forward to make in the router), a word on a carrier's shared address and on the guided Cloudflare set-up. Each proposal can be changed.
+
 ### Fixed
 - A Monitoring alert on containers (such as the default "Anti Crypto-Miner") no longer acts on containers that no longer exist. The daily check covers every container measured that day, also short-lived ones removed since (builds, test runs), and sent a notification, an e-mail and a failed stop for each of them every night. When Docker cannot be asked, the alert acts as before.
 - The hourly and daily alerts send one e-mail per alert, naming every container or metric it fired on, instead of one e-mail each.

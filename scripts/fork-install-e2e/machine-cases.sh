@@ -15,6 +15,9 @@ fi
 m_fresh_1() {
 	snap before; install_a --yes --print-setup-code </dev/null | tee /e2e/out/install.txt; installed_ok 80; record_matches before
 		check "the state says completed" grep -q "^completed=yes" /var/lib/cosmos-installer/state
+		# no terminal, nothing asked: the profile holds the defaults
+		check "the server profile is root's, 0600" test "$(stat -c %a:%U /var/lib/cosmos/fork-server-profile.json)" = 600:root
+		check "the profile: nothing asked, the defaults" sh -c "grep -q '\"asked\": \[\]' /var/lib/cosmos/fork-server-profile.json && grep -q '\"placement\": \"unknown\"' /var/lib/cosmos/fork-server-profile.json && grep -q '\"reachable\": \"home\"' /var/lib/cosmos/fork-server-profile.json"
 		# the one-time setup code: printed, in a root-only file, asked by every setup route
 		printed=$(sed -n "s/^ *Setup code: //p" /e2e/out/install.txt)
 		check "install.sh printed the setup code" test -n "$printed"
@@ -1205,4 +1208,73 @@ m_migrate_interrupt_4() { # review round 2: --continue (N6, S-N1, S-N3, its norm
 	migrated_ok 0.24.0
 	expect_rc 10 c1-undo-after --undo
 	migration_invariant
+}
+
+m_questions_1() { # igd from the host: the questions, each in a dry run (nothing changes)
+	# a dry run reaches the questions (after the download) only where the
+	# download tools are there (and ip, for the route to the router stand-in)
+	DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates curl unzip openssl iproute2 </dev/null >/dev/null
+	trust_test_ca
+	snap before
+	# every answer given: nothing asked
+	expect_exit 0 on_terminal /e2e/out/q-given -- bash /e2e/releases/v$VA/install.sh --dry-run --placement home --reachable home --protection no --unattended-upgrades no
+	check "answers given: no question" sh -c "! grep -q 'A few questions' /e2e/out/q-given.txt"
+	check "the dry run ended" grep -q "Nothing was changed." /e2e/out/q-given.txt
+	# --yes on a terminal: nothing asked
+	expect_exit 0 on_terminal /e2e/out/q-yes -- bash /e2e/releases/v$VA/install.sh --dry-run --yes
+	check "--yes: no question" sh -c "! grep -q 'A few questions' /e2e/out/q-yes.txt"
+	grep -E '^==>|Router|question' /e2e/out/q-yes.txt | head -n 30
+	# three answers that are none of the answers: 2, before any change
+	rc=0; on_terminal /e2e/out/q-wrong maybe sometimes 42 -- bash /e2e/releases/v$VA/install.sh --dry-run || rc=$?
+	tail -n 30 /e2e/out/q-wrong.txt
+	check "three wrong answers: exit 2" test $rc = 2
+	tail -n 8 /e2e/out/q-wrong.txt
+	check "said after three tries" grep -q "no valid answer about placement after three tries" /e2e/out/q-wrong.txt
+	check "asked again in between" test "$(grep -c "That is not one of the answers" /e2e/out/q-wrong.txt)" = 2
+	# the input ends: 2
+	expect_exit 2 timeout 300 script -qefc "bash /e2e/releases/v$VA/install.sh --dry-run" /e2e/out/q-eof </dev/null
+	check "an ended input is said" sh -c "tr -d '\r' </e2e/out/q-eof | grep -q 'the input ended'"
+	# the router answers UPnP (the stand-in): the proposals follow it
+	# the main table's default route names the stand-in (what fork-detect reads), while the
+	# machine's traffic keeps its real way out through a table of its own (the stand-in routes nothing)
+	old=$(ip -4 route show default | head -n1); real=$(echo "$old" | awk '{print $3}'); dev=$(echo "$old" | awk '{print $5}')
+	net=$(ip -4 route show dev "$dev" scope link | awk '{print $1; exit}')
+	ip route add "$net" dev "$dev" table 100; ip route add default via "$real" dev "$dev" table 100; ip rule add priority 100 lookup 100
+	ip route replace default via $igd
+	rc=0; on_terminal /e2e/out/q-igd "" internet "" changing "" "" -- bash /e2e/releases/v$VA/install.sh --dry-run || rc=$?
+	ip route replace $old; ip rule del priority 100; ip route flush table 100
+	grep -v '^ *$' /e2e/out/q-igd.txt | tail -n 45
+	check "the dry run with questions ended" test $rc = 0
+	check "placement proposed home (the router answers UPnP)" grep -q "home, exposed-host, cloud or unknown \[home\]: " /e2e/out/q-igd.txt
+	check "the router's name said" grep -q "The router answered UPnP: " /e2e/out/q-igd.txt
+	check "UPnP proposed yes" grep -q "yes, no or unknown \[yes\]: " /e2e/out/q-igd.txt
+	check "the router not asked (it said its name)" sh -c "! grep -q 'Which router is it' /e2e/out/q-igd.txt"
+	check "the address said" grep -q "It is 203.0.113.7 now" /e2e/out/q-igd.txt
+	check "protection proposal" grep -q "yes or no \[yes\]: " /e2e/out/q-igd.txt
+	check "the answers printed as flags" grep -q -- "--placement home --reachable internet --upnp yes --address changing --protection yes --unattended-upgrades yes" /e2e/out/q-igd.txt
+	same before after
+}
+
+m_questions_2() { # a real installation with the questions answered: the profile the panel reads
+	rc=0; on_terminal /e2e/out/q-real home internet "" "Fritz Box 7590" changing no "" -- bash /e2e/releases/v$VA/install.sh --print-setup-code || rc=$?
+	tail -n 30 /e2e/out/q-real.txt
+	check "installed" test $rc = 0
+	installed_ok 80
+	p=/var/lib/cosmos/fork-server-profile.json
+	cat $p
+	check "the profile is root's, 0600" test "$(stat -c %a:%U $p)" = 600:root
+	check "UPnP proposed no (the router did not answer)" grep -q "yes, no or unknown \[no\]: " /e2e/out/q-real.txt
+	check "the router asked" grep -q "Which router is it" /e2e/out/q-real.txt
+	check "the flags printed, the router quoted" grep -qF -- '--router Fritz\ Box\ 7590' /e2e/out/q-real.txt
+	for kv in '"placement": "home"' '"reachable": "internet"' '"upnp": "no"' '"router": "Fritz Box 7590"' '"address": "changing"' '"protection": "no"' '"unattendedUpgrades": "no"' '"asked": \["placement","reachable","upnp","router","address","protection","unattended-upgrades"\]' '"routerAnswers": false' '"https": 443'; do
+		check "profile: $kv" grep -q "$kv" $p
+	done
+	check "no piece ran (protection no)" sh -c "! grep -q '^piece-ran' /var/lib/cosmos-installer/record"
+	check "internet: the wizard answers on 127.0.0.1" grep -q "the server is to be reachable from the internet" /e2e/out/q-real.txt
+	# the server gives the profile to the wizard, behind the setup code only
+	code=$(curl -s -o /e2e/out/sp.json -w "%{http_code}" http://127.0.0.1/cosmos/api/fork/server-profile)
+	check "without the setup code: refused" sh -c "test $code = 403 && grep -q SC001 /e2e/out/sp.json"
+	code=$(curl -s -o /e2e/out/sp.json -w "%{http_code}" -H "X-Cosmos-Setup-Code: $(cat /var/lib/cosmos/setup-code)" http://127.0.0.1/cosmos/api/fork/server-profile)
+	cat /e2e/out/sp.json; echo
+	check "with it: the profile" sh -c "test $code = 200 && grep -q '\"reachable\":\"internet\"' /e2e/out/sp.json && grep -q '\"router\":\"Fritz Box 7590\"' /e2e/out/sp.json"
 }
