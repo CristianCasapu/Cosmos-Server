@@ -36,6 +36,7 @@ func newAddressWorld(t *testing.T) *addressWorld {
 	reset := func() {
 		addressMu.Lock()
 		address, lostTold, sharedTold, looked = AddressState{}, false, "", false
+		verified.address, verified.at = "", time.Time{}
 		addressMu.Unlock()
 		currentAddress.Store("")
 	}
@@ -59,14 +60,17 @@ func (w *addressWorld) look() {
 	w.now = w.now.Add(addressCheckInterval)
 }
 
-func TestTheRoutersPublicAddressIsPublishedWithoutAskingOutside(t *testing.T) {
+// The router's word is published while an outside service confirms it:
+// asked at the first look and every 10 minutes, not every 30 seconds.
+func TestTheRoutersPublicAddressIsConfirmedEveryTenMinutes(t *testing.T) {
 	w := newAddressWorld(t)
 	w.router, w.routerPublic = "203.0.113.7", true
-	for i := 0; i < 5; i++ {
+	w.outside = "203.0.113.7"
+	for i := 0; i < 40; i++ { // 20 minutes
 		w.look()
 	}
-	if CurrentAddress() != "203.0.113.7" || w.outsideCalls != 0 {
-		t.Fatalf("address %q, outside asked %d times", CurrentAddress(), w.outsideCalls)
+	if CurrentAddress() != "203.0.113.7" || w.outsideCalls != 2 {
+		t.Fatalf("address %q, outside asked %d times in 20 minutes", CurrentAddress(), w.outsideCalls)
 	}
 	st := AddressNow()
 	if st.Source != SourceRouter || st.Shared || st.RouterAddress != "203.0.113.7" {
@@ -80,9 +84,14 @@ func TestTheRoutersPublicAddressIsPublishedWithoutAskingOutside(t *testing.T) {
 func TestAChangeIsToldOnceAndTheRouterLooksAgain(t *testing.T) {
 	w := newAddressWorld(t)
 	w.router, w.routerPublic = "203.0.113.7", true
+	w.outside = "203.0.113.7"
 	w.look()
-	w.router = "198.51.100.23"
+	w.router, w.outside = "198.51.100.23", "198.51.100.23"
+	calls := w.outsideCalls
 	w.look()
+	if w.outsideCalls != calls+1 {
+		t.Errorf("a new address of the router was not confirmed outside")
+	}
 	w.look()
 	if CurrentAddress() != "198.51.100.23" {
 		t.Fatalf("address %q", CurrentAddress())
@@ -128,6 +137,7 @@ func TestACarriersSharedAddressIsSaidOncePerAddress(t *testing.T) {
 func TestALostAddressIsToldAfterTenMinutesAndItsReturn(t *testing.T) {
 	w := newAddressWorld(t)
 	w.router, w.routerPublic = "203.0.113.7", true
+	w.outside = "203.0.113.7"
 	w.look()
 	w.routerErr, w.outsideErr = errors.New("no router answered"), errors.New("no answer from api.ipify.org")
 	for i := 0; i < 19; i++ { // 9.5 minutes
@@ -148,7 +158,7 @@ func TestALostAddressIsToldAfterTenMinutesAndItsReturn(t *testing.T) {
 	if st := AddressNow(); st.FailingSince.IsZero() || st.Error == "" {
 		t.Errorf("state %+v", st)
 	}
-	w.routerErr = nil
+	w.routerErr, w.outsideErr = nil, nil
 	w.look()
 	// (the first look of a start asks too: a loss told before a restart is ended)
 	if len(w.found) != 2 || w.found[1] != "203.0.113.7" {
@@ -158,9 +168,9 @@ func TestALostAddressIsToldAfterTenMinutesAndItsReturn(t *testing.T) {
 		t.Errorf("state %+v", st)
 	}
 	// a short failure is neither told nor its end
-	w.routerErr = errors.New("no router answered")
+	w.routerErr, w.outsideErr = errors.New("no router answered"), errors.New("no answer")
 	w.look()
-	w.routerErr = nil
+	w.routerErr, w.outsideErr = nil, nil
 	w.look()
 	if len(w.lost) != 1 || len(w.found) != 2 {
 		t.Errorf("a short failure was told: %v %v", w.lost, w.found)
@@ -184,5 +194,28 @@ func TestRecordsWrittenIsKept(t *testing.T) {
 	recordsWritten()
 	if !AddressNow().LastWrite.Equal(w.now) {
 		t.Errorf("%+v", AddressNow())
+	}
+}
+
+// A router that says another address than the internet sees is not followed.
+func TestARouterThatDisagreesWithTheInternetIsNotFollowed(t *testing.T) {
+	w := newAddressWorld(t)
+	w.router, w.routerPublic = "198.51.100.66", true
+	w.outside = "203.0.113.7"
+	for i := 0; i < 4; i++ {
+		w.look()
+	}
+	if CurrentAddress() != "203.0.113.7" || AddressNow().Source != SourceOutside {
+		t.Fatalf("%q %+v", CurrentAddress(), AddressNow())
+	}
+	if w.outsideCalls != 4 {
+		t.Errorf("the router's word was trusted without the outside service: %d calls", w.outsideCalls)
+	}
+	// the router's word alone never publishes: without the outside service, nothing new
+	w.outsideErr = errors.New("no answer")
+	w.router = "198.51.100.77"
+	w.look()
+	if CurrentAddress() != "203.0.113.7" {
+		t.Errorf("an unconfirmed address of the router was published: %q", CurrentAddress())
 	}
 }

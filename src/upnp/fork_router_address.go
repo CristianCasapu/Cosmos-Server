@@ -18,7 +18,11 @@ var (
 	routerMu    sync.Mutex
 	routerFound *gateway
 	routerAt    time.Time
-	routerClock = time.Now
+	// a discovery that found no router is not repeated for routerKeep
+	// either (a server without one would wait for it at every look)
+	routerMissing   error
+	routerMissingAt time.Time
+	routerClock     = time.Now
 )
 
 // RouterAddress returns the router's outside IPv4 address and whether it is a
@@ -29,11 +33,15 @@ func RouterAddress() (string, bool, error) {
 	defer routerMu.Unlock()
 	now := routerClock()
 	if routerFound == nil || now.Sub(routerAt) > routerKeep {
+		if routerMissing != nil && now.Sub(routerMissingAt) <= routerKeep {
+			return "", false, routerMissing
+		}
 		g, err := probeDiscover()
 		if err != nil {
-			routerFound = nil
+			routerFound, routerMissing, routerMissingAt = nil, err, now
 			return "", false, err
 		}
+		routerMissing = nil
 		if g == nil {
 			return "", false, errors.New("no router")
 		}

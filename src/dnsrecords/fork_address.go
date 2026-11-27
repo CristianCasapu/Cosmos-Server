@@ -124,22 +124,46 @@ func AddressNow() AddressState {
 	return st
 }
 
+// verifyEvery is how long an outside service's confirmation of the router's
+// address holds: the router's word is published only while it agrees with
+// what the internet sees, checked at every change and at least this often.
+const verifyEvery = 10 * time.Minute
+
+var verified struct {
+	address string
+	at      time.Time
+}
+
 // detectedAddress is the address to publish when none is set: the router's
-// public outside address, else the outside services' answer.
+// public outside address while an outside service confirms it (plan 47 Q8),
+// else the outside services' answer. The router is only the default
+// gateway (src/upnp, discover), but its word alone never moves the records:
+// a router that says another address than the internet sees is not followed.
 func detectedAddress() (string, string, error) {
 	ip, public, err := routerAddress()
+	now := addressClock()
 	addressMu.Lock()
 	detectState.router, detectState.shared = "", false
 	if err == nil {
 		detectState.router, detectState.shared = ip, !public
 	}
+	confirmed := err == nil && public && verified.address == ip && now.Sub(verified.at) < verifyEvery
 	addressMu.Unlock()
-	if err == nil && public {
+	if confirmed {
 		return ip, SourceRouter, nil
 	}
-	out, err := outsideAddress()
-	if err != nil {
-		return "", "", err
+	out, outErr := outsideAddress()
+	if outErr != nil {
+		return "", "", outErr
+	}
+	addressMu.Lock()
+	verified.address, verified.at = out, now
+	addressMu.Unlock()
+	if err == nil && public {
+		if out == ip {
+			return ip, SourceRouter, nil
+		}
+		utils.Warn("[DynDNS] the router says its address is " + ip + ", the internet sees " + out + ": " + out + " is published")
 	}
 	return out, SourceOutside, nil
 }

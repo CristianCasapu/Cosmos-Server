@@ -9,14 +9,14 @@ import (
 func resetRouterAddress(t *testing.T, now *time.Time) {
 	t.Helper()
 	routerMu.Lock()
-	routerFound, routerAt = nil, time.Time{}
+	routerFound, routerAt, routerMissing = nil, time.Time{}, nil
 	routerMu.Unlock()
 	real := routerClock
 	routerClock = func() time.Time { return *now }
 	t.Cleanup(func() {
 		routerClock = real
 		routerMu.Lock()
-		routerFound = nil
+		routerFound, routerMissing = nil, nil
 		routerMu.Unlock()
 	})
 }
@@ -61,11 +61,25 @@ func TestRouterAddressAsksTheRouterOnly(t *testing.T) {
 	}
 }
 
+// Without a router the discovery (3 s of waiting) is not repeated at every
+// look: once per 10 minutes.
 func TestRouterAddressWithoutARouter(t *testing.T) {
 	now := time.Now()
 	resetRouterAddress(t, &now)
-	withProbeDiscover(t, func() (*gateway, error) { return nil, errors.New("no router answered") })
-	if ip, _, err := RouterAddress(); err == nil || ip != "" {
-		t.Fatalf("%q %v", ip, err)
+	discoveries := 0
+	withProbeDiscover(t, func() (*gateway, error) { discoveries++; return nil, errors.New("no router answered") })
+	for i := 0; i < 20; i++ {
+		if ip, _, err := RouterAddress(); err == nil || ip != "" {
+			t.Fatalf("%q %v", ip, err)
+		}
+		now = now.Add(30 * time.Second)
+	}
+	if discoveries != 1 {
+		t.Errorf("%d discoveries in 10 minutes", discoveries)
+	}
+	now = now.Add(time.Minute)
+	RouterAddress()
+	if discoveries != 2 {
+		t.Errorf("not looked for again after 10 minutes: %d", discoveries)
 	}
 }
