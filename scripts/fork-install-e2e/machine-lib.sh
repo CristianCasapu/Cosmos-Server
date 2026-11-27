@@ -86,6 +86,43 @@ wait_panel() { # port, seconds
 	return 1
 }
 
+# on_terminal <log> <answer>... -- <command> <args...>: runs the command on a
+# terminal (script), typing each answer once the next question shows its
+# prompt (a line "  <what may be typed> [proposal]: "), as a person would;
+# the input ends when the command does. Its exit status is the command's.
+on_terminal() {
+	local log=$1 answers=() fifo ended rc=0 cmd=""
+	shift
+	while [ "$1" != -- ]; do answers+=("$1"); shift; done
+	shift
+	cmd=$(printf '%q ' "$@")
+	fifo=$(mktemp -u /tmp/e2e-tty.XXXXXX)
+	ended=$fifo.done
+	mkfifo "$fifo"
+	: >"$log"
+	(
+		exec 3>"$fifo"
+		n=0
+		for a in "${answers[@]}"; do
+			n=$((n + 1))
+			for _ in $(seq 1 3000); do
+				[ "$(grep -a -c -E '^  [^ T].* or .*: ' "$log" 2>/dev/null || true)" -ge "$n" ] && break
+				[ ! -e "$ended" ] || exit 0
+				sleep 0.2
+			done
+			printf '%s\n' "$a" >&3
+		done
+		while [ ! -e "$ended" ]; do sleep 0.2; done
+	) &
+	local feeder=$!
+	timeout 1800 script -qefc "$cmd" "$log" <"$fifo" >/dev/null 2>&1 || rc=$?
+	touch "$ended"
+	wait "$feeder" 2>/dev/null || true
+	rm -f "$fifo" "$ended"
+	tr -d '\r' <"$log" >"$log.txt"
+	return "$rc"
+}
+
 installed_ok() { # port
 	systemctl is-active --quiet CosmosCloud || { echo "FAIL: CosmosCloud is not active"; return 1; }
 	systemctl is-enabled --quiet CosmosCloud || { echo "FAIL: CosmosCloud is not enabled"; return 1; }

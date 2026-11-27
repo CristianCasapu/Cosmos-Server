@@ -26,6 +26,7 @@ import UploadButtons from '../../components/fileUpload';
 import { usePaidVisibility } from '../../components/paidVisibility'; // Fork addition: joining a cluster needs a licence (Constellation)
 import SetupCodeGate from './setupCodeGate'; // Fork addition: the one-time setup code comes first
 import { forgetSetupCode, heldSetupCode, setupCodeAnswer, SETUP_REFUSED_EVENT } from '../../utils/setupCode'; // Fork addition
+import { profileProposals, sayProfileText, BOX_TITLE, FORWARD_TEXT, UPNP_LABEL, PROPOSED_TEXT } from '../../utils/serverProfile'; // Fork addition (plan 54): proposals from install.sh's answers
 // ================================|| LOGIN ||================================ //
 
 const debounce = (func, wait) => {
@@ -72,6 +73,12 @@ const NewInstall = () => {
         return () => window.removeEventListener(SETUP_REFUSED_EVENT, refused);
     }, []);
     const [status, setStatus] = useState(null);
+    // Fork addition (plan 54): what install.sh was told, read once the setup code is accepted
+    const [proposals, setProposals] = useState(null);
+    useEffect(() => {
+        if (!codeAccepted) return;
+        API.getServerProfile().then((p) => setProposals(profileProposals(p)));
+    }, [codeAccepted]);
     const [counter, setCounter] = useState(0);
     let [hostname, setHostname] = useState('');
     const [hostError, setHostError] = useState(null);
@@ -236,8 +243,18 @@ const NewInstall = () => {
             <Alert severity="info">
                 <Trans i18nKey="newInstall.localDomains" />
             </Alert>
+            {proposals && /* Fork addition (plan 54): the installation's answers and what follows from them */ (
+            <Alert severity="info" data-fork-server-profile>
+                <Typography variant="h6">{sayProfileText(t, BOX_TITLE)}</Typography>
+                <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
+                    {proposals.facts.map((f) => <li key={f[0]}>{sayProfileText(t, f)}</li>)}
+                </ul>
+            </Alert>)}
+            {proposals && proposals.notes.map((n) => <Alert key={n.text[0]} severity={n.severity} data-fork-profile-note={n.text[0]}>{sayProfileText(t, n.text)}</Alert>)}
+            {proposals && proposals.forward && <Alert severity="warning" data-fork-profile-forward>{sayProfileText(t, [FORWARD_TEXT[0], FORWARD_TEXT[1], { lan: proposals.forward.lan, https: String(proposals.forward.https), http: String(proposals.forward.http) }])}</Alert>}
             <div>
             <Formik
+                key={proposals ? 'profile' : 'none' /* Fork addition: the proposals are the starting values */}
                 initialValues={{
                     SSLEmail: "",
                     TLSKey: "",
@@ -247,7 +264,8 @@ const NewInstall = () => {
                     UseWildcardCertificate: false,
                     DNSChallengeProvider: '',
                     DNSChallengeConfig: {},
-                    allowHTTPLocalIPAccess: false,
+                    allowHTTPLocalIPAccess: Boolean(proposals && proposals.values.allowHTTPLocalIPAccess), // Fork addition: proposed at home (plan 54)
+                    forkUPnP: Boolean(proposals && proposals.values.forkUPnP), // Fork addition: the router's forward (plan 54)
                     __success: false,
                 }}
                 validationSchema={Yup.object().shape({
@@ -284,6 +302,7 @@ const NewInstall = () => {
                             DNSChallengeProvider: values.DNSChallengeProvider,
                             DNSChallengeConfig: values.DNSChallengeConfig,
                             allowHTTPLocalIPAccess: values.allowHTTPLocalIPAccess,
+                            ...(proposals && proposals.offerUPnP ? { forkUPnP: values.forkUPnP } : {}), // Fork addition (plan 54)
                         });
                         if(res.status == "OK") {
                             setStatus({ success: true });
@@ -400,8 +419,19 @@ const NewInstall = () => {
                             name="allowHTTPLocalIPAccess"
                             formik={formik}
                         />
+                        {proposals && proposals.values.allowHTTPLocalIPAccess && <FormHelperText data-fork-profile-proposed-http>{sayProfileText(t, PROPOSED_TEXT)}</FormHelperText>}
                         {formik.values.allowHTTPLocalIPAccess && <Alert severity="warning"><Trans i18nKey="mgmt.config.http.allowInsecureLocalAccessCheckbox.allowInsecureLocalAccessWarning" /></Alert>}
                         </Grid>) : ""}
+
+                        {proposals && proposals.offerUPnP && /* Fork addition (plan 54) */ (
+                        <Grid size={{ xs: 12 }} data-fork-profile-upnp>
+                        <CosmosCheckbox
+                            label={sayProfileText(t, [UPNP_LABEL[0], UPNP_LABEL[1], { port: String(proposals.httpsPort) }])}
+                            name="forkUPnP"
+                            formik={formik}
+                        />
+                        <FormHelperText>{sayProfileText(t, PROPOSED_TEXT)}</FormHelperText>
+                        </Grid>)}
 
                         {formik.errors.submit && (
                           <Grid size={{ xs: 12 }}>

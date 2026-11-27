@@ -90,6 +90,12 @@
 # uninstall.sh does not remove a Cosmos migrate.sh moved (GOING-BACK.txt is
 # the way back), nor one whose migration is interrupted.
 #
+# On a terminal and without --yes, install.sh asks what it cannot know (where
+# the server stands, reachable from the internet, the router, its address, the
+# protection), each with a proposal Enter takes; an answer given below is not
+# asked. The answers are kept in /var/lib/cosmos/fork-server-profile.json,
+# which the panel's first-run wizard reads for its proposals.
+#
 # Options (each answer also has a key of the answers file, in brackets; those
 # that only make sense for one of the two scripts are refused by the other):
 #   --yes                    accept every proposal, never ask
@@ -106,9 +112,9 @@
 #   --reachable internet|home [reachable]  default home: nothing is opened
 #   --protection yes|no      [protection]  default: yes when reachable=internet
 #   --unattended-upgrades yes|no [unattended-upgrades] default: as protection
-#   --address fixed|changing|unknown [address]   (asked from a later version on)
-#   --upnp yes|no|unknown    [upnp]        (asked from a later version on)
-#   --router <text>          [router]      (asked from a later version on)
+#   --address fixed|changing|unknown [address]
+#   --upnp yes|no|unknown    [upnp]
+#   --router <text>          [router]
 #   --no-outside             [outside-lookup=no] never ask an outside service
 #                            for the public address (the router only)
 #   --keep-ssh-open          [keep-ssh-open=yes] the guard keeps SSH open from outside
@@ -117,7 +123,7 @@
 #                            (DMZ), or a cloud server; for the guard (default unknown)
 #   --ssh open|from:<addresses>|closed-i-have-a-console [ssh] how SSH answers from
 #                            outside, for the guard of a server with no home network
-#                            and no VPN (asked by a later version; given, it is passed on)
+#                            and no VPN (asked for a cloud server with protection)
 #   --wizard-on-lan          [wizard-on-lan=yes] the first-run wizard answers on the
 #                            network, in clear HTTP, until it is done. Without it, the
 #                            wizard of a server that is not at home (placement other
@@ -392,10 +398,9 @@ if [ -z "$(answer protection)" ]; then
 	if [ "$(answer reachable)" = internet ]; then ANSWER[protection]=yes; else ANSWER[protection]=no; fi
 fi
 [ -n "$(answer unattended-upgrades)" ] || ANSWER[unattended-upgrades]=$(answer protection)
-# address, upnp and router are kept for the questions of a later version.
-# Questions will only ever be asked on a terminal and without --yes; today
-# none is asked: every run takes the answers given and the proposals, so a
-# run without a terminal never waits.
+# Questions (install.sh only, see "The questions") are asked only on a
+# terminal and without --yes: a run without a terminal never waits, and takes
+# the answers given and these defaults.
 ASK=0
 if [ "$YES" = 0 ] && [ -t 0 ] && [ -t 1 ]; then ASK=1; fi
 
@@ -1748,7 +1753,6 @@ amd64 | arm64) ;;
 esac
 [ -d /run/systemd/system ] || die $EXIT_SYSTEM "systemd is not running: Cosmos runs as a systemd service"
 say "System: $OS_NAME, $ARCH."
-[ "$ASK" = 0 ] || say "(This version asks no questions yet: it takes the options given and the proposals below.)"
 
 need_space() { # folder, KiB, what
 	local have
@@ -2744,6 +2748,123 @@ else
 fi
 if grep -q '"asked": true' "$DETECT"; then say "The router gave no public address, so an outside service was asked for it (--no-outside forbids that)."; fi
 
+public_ipv4() { # a public IPv4 address on an interface (not Docker's), or nothing
+	command -v ip >/dev/null || return 0
+	ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr|nebula)/ {sub(/\/.*/, "", $4); print $4}' |
+		awk -F. '!($1==10 || ($1==172 && $2>=16 && $2<=31) || ($1==192 && $2==168) || ($1==100 && $2>=64 && $2<=127) || ($1==169 && $2==254)) {print; exit}'
+}
+# A global IPv6 address (not a private fd00::/8 one): whether the router lets
+# it be reached from outside cannot be told from here, and the wizard would
+# answer on it too (the server listens on every address). So at home with
+# one, the wizard answers on 127.0.0.1 as well: the tunnel always works, and
+# --wizard-on-lan is there for a network the owner trusts.
+global_ipv6() {
+	command -v ip >/dev/null || return 0
+	ip -6 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr|nebula)/ {sub(/\/.*/, "", $4); print $4}' |
+		awk 'tolower($0) !~ /^f[cd]/ {print; exit}'
+}
+
+# ---- The questions (install.sh on a terminal, without --yes) ---------------------
+# What only the owner knows: where the server stands, whether it is to be
+# reached from the internet, what the router can do, whether its address
+# changes, which protection. An answer given by a flag or the answers file is
+# never asked; Enter takes the proposal (from what fork-detect and the system
+# show); a run without a terminal, or with --yes, asks nothing and takes the
+# proposals. An interrupted run's answers are taken again, not asked twice.
+detect_router() { # key in the router part (plain values only)
+	sed -n "/\"router\"/,/}/s/.*\"$1\": \"\\([^\"\\\\]\\{0,64\\}\\)\".*/\\1/p" "$DETECT" | head -n 1 | tr -cd '[:print:]'
+}
+DETECT_ANSWERS=no
+if grep -q '"answers": true' "$DETECT"; then DETECT_ANSWERS=yes; fi
+DETECT_ROUTER=$(detect_router name)
+DETECT_SHARED=$(sed -n 's/.*"sharedAddress": \(true\|false\|null\).*/\1/p' "$DETECT" | head -n 1)
+DETECT_PUBLIC=$(sed -n 's/.*"publicIP": "\([0-9.]\{7,15\}\)".*/\1/p' "$DETECT" | head -n 1)
+DETECT_PUBLIC_SOURCE=$(sed -n 's/.*"publicIPSource": "\(router\|outside\)".*/\1/p' "$DETECT" | head -n 1)
+DETECT_GATEWAY=$(json_string gateway)
+DETECT_LAN=$(json_string lan)
+PUBLIC4=$(public_ipv4)
+GLOBAL6=$(global_ipv6)
+ASKED=""
+ask() { # key, question, proposal, what may be typed (shown)
+	local key=$1 question=$2 proposal=$3 hint=$4 reply prev tries=0
+	[ -z "${ANSWER_FROM[$key]:-}" ] || return 0
+	prev=$(state_get "asked-$key")
+	if [ "$RESUMING" = 1 ] && [ -n "$prev" ] && valid_answer "$key" "$prev"; then
+		set_answer "$key" "$prev" "the interrupted run"
+		return 0
+	fi
+	# no questions: the defaults stay as they were (an unattended run is not
+	# changed by what this machine happens to show)
+	[ "$ASK" = 1 ] || return 0
+	[ -n "$ASKED" ] || step "A few questions (Enter takes the proposal in brackets)"
+	say ""
+	say "$question"
+	while :; do
+		if [ -n "$proposal" ]; then printf '  %s [%s]: ' "$hint" "$proposal"; else printf '  %s: ' "$hint"; fi
+		IFS= read -r reply || die $EXIT_USAGE "no answer to the question about $key (the input ended). Nothing was changed."
+		reply=$(printf '%s' "$reply" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+		[ -n "$reply" ] || reply=$proposal
+		# "from 192.0.2.1, 198.51.100.0/24" is the same as from:192.0.2.1,198.51.100.0/24
+		if [ "$key" = ssh ] && [[ $reply =~ ^from[:[:space:]]+(.+)$ ]]; then reply="from:${BASH_REMATCH[1]// /}"; fi
+		if [ -n "$reply" ] && valid_answer "$key" "$reply"; then break; fi
+		tries=$((tries + 1))
+		[ "$tries" -lt 3 ] || die $EXIT_USAGE "no valid answer about $key after three tries. Nothing was changed."
+		say "  That is not one of the answers: $hint"
+	done
+	set_answer "$key" "$reply" asked
+	ASKED="$ASKED --$key $(printf '%q' "$reply")"
+	state_set "asked-$key" "$reply"
+}
+if [ "$SCRIPT_ROLE" = install ]; then
+	# where the server stands
+	proposal=unknown
+	if [ -n "$PUBLIC4" ]; then proposal=cloud
+	elif [ "$DETECT_ANSWERS" = yes ]; then proposal=home
+	fi
+	ask placement "Where does this server stand? home: behind the home router; exposed-host: the router's exposed host (DMZ), every port of the router's address comes to it; cloud: a rented server with its own public address; unknown: you are not sure (the safest choices are taken).${PUBLIC4:+ (It has a public address on an interface: $PUBLIC4.)}${DETECT_ROUTER:+ (The router answered UPnP: $DETECT_ROUTER.)}" \
+		"$proposal" "home, exposed-host, cloud or unknown"
+	ask reachable "Should Cosmos and its apps be reachable from the internet, or from the home network only? home: nothing is opened; internet: the router's forward of HTTPS is proposed in the panel's first-run wizard (this script itself opens nothing)." \
+		home "internet or home"
+	if [ "$(answer reachable)" = internet ]; then
+		if [ "$DETECT_SHARED" = true ]; then
+			warn "the router's own outside address is not a public one (a carrier's shared address, or a second router): the internet cannot reach this server over IPv4 through it, whatever is forwarded. Ask the provider for a public address, or use a tunnel."
+		fi
+		proposal=unknown
+		if [ "$DETECT_ANSWERS" = yes ]; then proposal=yes; elif [ -n "$DETECT_GATEWAY" ]; then proposal=no; fi
+		ask upnp "Can the router be asked by Cosmos to forward a port (UPnP)?$( [ "$DETECT_ANSWERS" = yes ] && printf ' It answered UPnP just now.' || printf ' It did not answer UPnP just now.')" \
+			"$proposal" "yes, no or unknown"
+		if [ -n "$DETECT_ROUTER" ]; then
+			[ -n "${ANSWER_FROM[router]:-}" ] || ANSWER[router]=$DETECT_ROUTER
+		else
+			ask router "Which router is it (make and model, for the instructions of the forward)? unknown if you do not know." \
+				unknown "make and model, or unknown"
+		fi
+		ask address "Is the router's public address fixed, or does it change (most home connections)?${DETECT_PUBLIC:+ It is $DETECT_PUBLIC now.} The names Cosmos manages follow it either way; changing: you will be told when it changed." \
+			unknown "fixed, changing or unknown"
+	fi
+	if [ -z "${ANSWER_FROM[protection]:-}" ]; then
+		if [ "$(answer reachable)" = internet ]; then proposal=yes; else proposal=no; fi
+		ask protection "Set up the protection (the nftables guard and Fail2ban) now? Proposed when the server is to be reachable from the internet." \
+			"$proposal" "yes or no"
+	fi
+	if [ -z "${ANSWER_FROM[unattended-upgrades]:-}" ]; then
+		ask unattended-upgrades "Install the system's security updates by themselves (unattended-upgrades; never an automatic reboot)?" \
+			"$(answer protection)" "yes or no"
+	fi
+	if [ "$(answer placement)" = cloud ] && [ "$(answer protection)" = yes ] && [ "$(answer keep-ssh-open)" != yes ]; then
+		proposal=""
+		from=${SSH_CONNECTION:-}; from=${from%% *}
+		if [ -n "${SSH_CONNECTION:-}" ] && [[ $from =~ ^[0-9A-Fa-f.:]{2,39}$ ]]; then proposal="from:$from"; fi
+		ask ssh "A cloud server has no home network: how should SSH answer from the internet once the guard is up? open: from everywhere; from:<addresses>: only from these (comma-separated); closed-i-have-a-console: from nowhere (you have the provider's console).${proposal:+ This session comes from ${from}.}" \
+			"$proposal" "open, from:<addresses> or closed-i-have-a-console"
+	fi
+	if [ -n "$ASKED" ]; then
+		say ""
+		say "The same answers without questions (for another server, or --answers):"
+		say "   $ASKED"
+	fi
+fi
+
 # The pieces' own lists, then the last simulation (Docker's repository too).
 PIECE_PACKAGES=()
 for p in $(chosen_pieces); do
@@ -2908,24 +3029,7 @@ systemctl enable "$UNIT.service" >/dev/null 2>&1
 # until the wizard has set HTTPS up. Only at home, on the home network, is
 # that the owner's own wire; anywhere else the wizard answers on 127.0.0.1
 # only, reached through an SSH tunnel, unless --wizard-on-lan.
-public_ipv4() { # a public IPv4 address on an interface (not Docker's), or nothing
-	command -v ip >/dev/null || return 0
-	ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr|nebula)/ {sub(/\/.*/, "", $4); print $4}' |
-		awk -F. '!($1==10 || ($1==172 && $2>=16 && $2<=31) || ($1==192 && $2==168) || ($1==100 && $2>=64 && $2<=127) || ($1==169 && $2==254)) {print; exit}'
-}
-# A global IPv6 address (not a private fd00::/8 one): whether the router lets
-# it be reached from outside cannot be told from here, and the wizard would
-# answer on it too (the server listens on every address). So at home with
-# one, the wizard answers on 127.0.0.1 as well: the tunnel always works, and
-# --wizard-on-lan is there for a network the owner trusts.
-global_ipv6() {
-	command -v ip >/dev/null || return 0
-	ip -6 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|br-|veth|virbr|nebula)/ {sub(/\/.*/, "", $4); print $4}' |
-		awk 'tolower($0) !~ /^f[cd]/ {print; exit}'
-}
 WIZARD=lan WIZARD_WHY=""
-PUBLIC4=$(public_ipv4)
-GLOBAL6=$(global_ipv6)
 if [ "$(answer wizard-on-lan)" != yes ]; then
 	if [ "$(answer placement)" != home ]; then WIZARD=loopback WIZARD_WHY="the server's placement is $(answer placement), not home (--placement)"
 	elif [ "$(answer reachable)" = internet ]; then WIZARD=loopback WIZARD_WHY="the server is to be reachable from the internet"
@@ -2937,6 +3041,50 @@ if [ "$WIZARD" = loopback ] && [ "$REUSE_DATA" != 1 ] && [ ! -f "$DATA_DIR/cosmo
 	rm -f -- "$DATA_DIR/setup-loopback"
 	(umask 077 && : >"$DATA_DIR/setup-loopback")
 	chmod 600 "$DATA_DIR/setup-loopback"
+fi
+# The answers, for the panel's first-run wizard (src/fork_server_profile.go):
+# a new installation only (data of an earlier Cosmos keeps its own settings).
+# Every value is one the checks above allowed; the file is root's alone and
+# replaced whole.
+json_or_null() { if [ -n "$1" ]; then printf '"%s"' "$1"; else printf null; fi; }
+if [ ! -f "$DATA_DIR/cosmos.config.json" ]; then
+	PROFILE=$DATA_DIR/fork-server-profile.json
+	rm -f -- "$PROFILE.new"
+	(
+		umask 077
+		cat >"$PROFILE.new" <<PROFILE_EOF
+{
+  "schema": 1,
+  "writtenAt": "$(date -u +%FT%TZ)",
+  "installer": "$VERSION",
+  "answers": {
+    "placement": "$(answer placement)",
+    "reachable": "$(answer reachable)",
+    "upnp": $(json_or_null "$(answer upnp)"),
+    "router": $(json_or_null "$(answer router)"),
+    "address": $(json_or_null "$(answer address)"),
+    "protection": "$(answer protection)",
+    "unattendedUpgrades": "$(answer unattended-upgrades)"
+  },
+  "asked": [$(for k in placement reachable upnp router address protection unattended-upgrades; do [ "${ANSWER_FROM[$k]:-}" != asked ] || printf '"%s",' "$k"; done | sed 's/,$//')],
+  "detected": {
+    "lanAddress": $(json_or_null "$LAN_ADDRESS"),
+    "lan": $(json_or_null "$DETECT_LAN"),
+    "gateway": $(json_or_null "$DETECT_GATEWAY"),
+    "routerAnswers": $([ "$DETECT_ANSWERS" = yes ] && echo true || echo false),
+    "routerName": $(json_or_null "$DETECT_ROUTER"),
+    "publicIP": $(json_or_null "$DETECT_PUBLIC"),
+    "publicIPSource": $(json_or_null "$DETECT_PUBLIC_SOURCE"),
+    "sharedAddress": ${DETECT_SHARED:-null},
+    "publicIPv4OnInterface": $([ -n "$PUBLIC4" ] && echo true || echo false),
+    "ipv6Global": $([ -n "$GLOBAL6" ] && echo true || echo false)
+  },
+  "ports": { "http": $HTTP_PORT, "https": $HTTPS_PORT }
+}
+PROFILE_EOF
+	)
+	chmod 600 "$PROFILE.new"
+	mv -f -- "$PROFILE.new" "$PROFILE"
 fi
 state_set step "starting"
 systemctl start "$UNIT.service"

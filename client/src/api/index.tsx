@@ -396,6 +396,15 @@ let getDNS = (host) => {
   });
 }
 
+// Fork addition (plan 54): the answers given to install.sh, for the wizard's
+// proposals (src/fork_server_profile.go); null when the installation left none
+let getServerProfile = () => {
+  return wrap(defaultFetch('/cosmos/api/fork/server-profile', {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  }), true).then((rep) => (rep && rep.data) || null).catch(() => null);
+}
+
 let uploadImage = (file, name) => {
   const formData = new FormData();
   formData.append('image', file);
@@ -471,6 +480,7 @@ if(isDemo) {
   isOnline = indexDemo.isOnline;
   checkHost = indexDemo.checkHost;
   getDNS = indexDemo.getDNS;
+  getServerProfile = () => Promise.resolve(null); // Fork addition
   uploadImage = indexDemo.uploadImage;
   restartServer = indexDemo.restartServer;
   terminal = indexDemo.terminal;
@@ -500,6 +510,7 @@ export {
   isOnline,
   checkHost,
   getDNS,
+  getServerProfile, // Fork addition
   metrics,
   uploadImage,
   storage,

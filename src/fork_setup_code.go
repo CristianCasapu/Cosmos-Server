@@ -352,10 +352,11 @@ var setupCodeLimiter = newSetupLimiter(time.Now)
 // session (src/user/token.go, RefreshUserToken), but for /cosmos/api/status:
 // every other route answers {"status":"NEW_INSTALL"} there and does nothing.
 var setupRoutes = map[string]bool{
-	"/cosmos/api/newinstall": true, // every step: -1 (wipe the config), 2, 3 (HTTPS), 4 (the administrator), 5
-	"/cosmos/api/setup":      true, // everything in one call, an API token included
-	"/cosmos/api/setup-join": true, // joins a Constellation
-	"/cosmos/api/dns":        true, // a DNS lookup for the wizard
+	"/cosmos/api/newinstall":          true, // every step: -1 (wipe the config), 2, 3 (HTTPS), 4 (the administrator), 5
+	"/cosmos/api/setup":               true, // everything in one call, an API token included
+	"/cosmos/api/setup-join":          true, // joins a Constellation
+	"/cosmos/api/dns":                 true, // a DNS lookup for the wizard
+	"/cosmos/api/fork/server-profile": true, // the answers given to install.sh, for the wizard's proposals (fork_server_profile.go)
 }
 
 // setupPathGuarded: compared cleaned and in lower case, so that no spelling

@@ -31,6 +31,7 @@ type NewInstallJSON struct {
 	DNSChallengeProvider string `json:"dnsChallengeProvider",validate:"omitempty"`
 	DNSChallengeConfig map[string]string
 	AllowHTTPLocalIPAccess bool `json:"allowHTTPLocalIPAccess",validate:"omitempty"`
+	ForkUPnP *bool `json:"forkUPnP,omitempty"` // Fork addition: the wizard's "ask the router to forward HTTPS" (proposed from the server profile, fork_server_profile.go); absent: unchanged
 }
 
 type AdminJSON struct {
@@ -46,6 +47,7 @@ var cleanInstallKeep = map[string]bool{
 	"registries":                 true, // content of the local-backend registries
 	"setup-code":                 true, // Fork addition: the one-time setup code the wizard keeps asking for, see fork_setup_code.go
 	"setup-loopback":             true, // Fork addition: the wizard answers on 127.0.0.1 only, see fork_setup_code.go
+	"fork-server-profile.json":   true, // Fork addition: the answers given to install.sh, see fork_server_profile.go
 }
 
 // backups, what reading them takes, and logs (still open for writing)
@@ -172,6 +174,9 @@ func NewInstallRoute(w http.ResponseWriter, req *http.Request) {
 			newConfig.HTTPConfig.TLSCert = request.TLSCert
 			newConfig.HTTPConfig.TLSKey = request.TLSKey
 			newConfig.HTTPConfig.AllowHTTPLocalIPAccess = request.AllowHTTPLocalIPAccess
+			if request.ForkUPnP != nil { // Fork addition: the router's forward of HTTPS, see fork_server_profile.go
+				newConfig.HTTPConfig.UPnP.Enabled = *request.ForkUPnP
+			}
 
 			// Hostname
 			newConfig.HTTPConfig.Hostname = request.Hostname
