@@ -2784,6 +2784,11 @@ DETECT_GATEWAY=$(json_string gateway)
 DETECT_LAN=$(json_string lan)
 PUBLIC4=$(public_ipv4)
 GLOBAL6=$(global_ipv6)
+# without ip (a minimal system, installed with the packages later): the
+# address fork-detect read on the default route, when it is a public one
+if [ -z "$PUBLIC4" ] && [ -n "$LAN_ADDRESS" ]; then
+	PUBLIC4=$(printf '%s\n' "$LAN_ADDRESS" | awk -F. 'NF == 4 && !($1==10 || $1==127 || ($1==172 && $2>=16 && $2<=31) || ($1==192 && $2==168) || ($1==100 && $2>=64 && $2<=127) || ($1==169 && $2==254)) {print; exit}')
+fi
 ASKED=""
 ask() { # key, question, proposal, what may be typed (shown)
 	local key=$1 question=$2 proposal=$3 hint=$4 reply prev tries=0
@@ -3034,6 +3039,9 @@ systemctl enable "$UNIT.service" >/dev/null 2>&1
 # until the wizard has set HTTPS up. Only at home, on the home network, is
 # that the owner's own wire; anywhere else the wizard answers on 127.0.0.1
 # only, reached through an SSH tunnel, unless --wizard-on-lan.
+# (looked at again here: before the packages, ip may not have been there)
+PUBLIC4=$(public_ipv4)
+GLOBAL6=$(global_ipv6)
 WIZARD=lan WIZARD_WHY=""
 if [ "$(answer wizard-on-lan)" != yes ]; then
 	if [ "$(answer placement)" != home ]; then WIZARD=loopback WIZARD_WHY="the server's placement is $(answer placement), not home (--placement)"
