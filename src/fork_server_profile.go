@@ -157,14 +157,11 @@ func profilePort(n int) int {
 }
 
 // trustedProfileFile: a plain file (not a link), of this user or root, not
-// writable by anyone else, with one name.
-func trustedProfileFile(file string) error {
-	info, err := os.Lstat(file)
-	if err != nil {
-		return err
-	}
+// writable by anyone else, with one name. Checked on the open file itself, so
+// nothing can be swapped in between the check and the read.
+func trustedProfileFile(file string, info os.FileInfo) error {
 	if !info.Mode().IsRegular() {
-		return errors.New(file + " is not a plain file (a link or something else)")
+		return errors.New(file + " is not a plain file")
 	}
 	if info.Mode().Perm()&0o022 != 0 {
 		return fmt.Errorf("%s may be written by others (mode %o)", file, info.Mode().Perm())
@@ -185,14 +182,22 @@ func trustedProfileFile(file string) error {
 
 // readServerProfile reads and checks the file; os.ErrNotExist when there is none.
 func readServerProfile(file string) (*ServerProfile, error) {
-	if err := trustedProfileFile(file); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	// never through a link (O_NOFOLLOW), never waiting on a pipe (O_NONBLOCK)
+	f, err := os.OpenFile(file, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
+		if errors.Is(err, syscall.ELOOP) {
+			return nil, errors.New(file + " is a link")
+		}
 		return nil, err
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if err := trustedProfileFile(file, info); err != nil {
+		return nil, err
+	}
 	data, err := io.ReadAll(io.LimitReader(f, serverProfileMaxSize+1))
 	if err != nil {
 		return nil, err

@@ -2790,7 +2790,9 @@ ask() { # key, question, proposal, what may be typed (shown)
 	[ -z "${ANSWER_FROM[$key]:-}" ] || return 0
 	prev=$(state_get "asked-$key")
 	if [ "$RESUMING" = 1 ] && [ -n "$prev" ] && valid_answer "$key" "$prev"; then
-		set_answer "$key" "$prev" "the interrupted run"
+		# answered in the interrupted run: an answer of the owner's like the others
+		set_answer "$key" "$prev" asked
+		ASKED="$ASKED --$key $(printf '%q' "$prev")"
 		return 0
 	fi
 	# no questions: the defaults stay as they were (an unattended run is not
@@ -2853,8 +2855,11 @@ if [ "$SCRIPT_ROLE" = install ]; then
 	fi
 	if [ "$(answer placement)" = cloud ] && [ "$(answer protection)" = yes ] && [ "$(answer keep-ssh-open)" != yes ]; then
 		proposal=""
+		# the address this session comes from: SSH_CONNECTION, which sudo
+		# usually drops, else the terminal's login record (who -m)
 		from=${SSH_CONNECTION:-}; from=${from%% *}
-		if [ -n "${SSH_CONNECTION:-}" ] && [[ $from =~ ^[0-9A-Fa-f.:]{2,39}$ ]]; then proposal="from:$from"; fi
+		if [ -z "$from" ]; then from=$(LC_ALL=C who -m 2>/dev/null | sed -n 's/.*(\([0-9A-Fa-f.:]\{2,39\}\))[[:space:]]*$/\1/p' | head -n 1 || true); fi
+		if [[ $from =~ ^[0-9A-Fa-f.:]{2,39}$ ]]; then proposal="from:$from"; fi
 		ask ssh "A cloud server has no home network: how should SSH answer from the internet once the guard is up? open: from everywhere; from:<addresses>: only from these (comma-separated); closed-i-have-a-console: from nowhere (you have the provider's console).${proposal:+ This session comes from ${from}.}" \
 			"$proposal" "open, from:<addresses> or closed-i-have-a-console"
 	fi

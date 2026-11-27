@@ -75,6 +75,9 @@ const NewInstall = () => {
     const [status, setStatus] = useState(null);
     // Fork addition (plan 54): what install.sh was told, read once the setup code is accepted
     const [proposals, setProposals] = useState(null);
+    // the two boxes of the HTTPS step that are shown only for some modes: a hidden one is not sent
+    const httpLocalShown = (v) => v.HTTPSCertificateMode != "" && (v.HTTPSCertificateMode != "DISABLED" || isDomain(v.Hostname));
+    const upnpShown = (v) => Boolean(proposals && proposals.offerUPnP && v.HTTPSCertificateMode != "" && v.HTTPSCertificateMode != "DISABLED"); // the router forwards HTTPS only
     useEffect(() => {
         if (!codeAccepted) return;
         API.getServerProfile().then((p) => setProposals(profileProposals(p)));
@@ -301,8 +304,8 @@ const NewInstall = () => {
                             Hostname: values.Hostname,
                             DNSChallengeProvider: values.DNSChallengeProvider,
                             DNSChallengeConfig: values.DNSChallengeConfig,
-                            allowHTTPLocalIPAccess: values.allowHTTPLocalIPAccess,
-                            ...(proposals && proposals.offerUPnP ? { forkUPnP: values.forkUPnP } : {}), // Fork addition (plan 54)
+                            allowHTTPLocalIPAccess: httpLocalShown(values) ? values.allowHTTPLocalIPAccess : false, // Fork addition (plan 54): a hidden box is never sent ticked
+                            ...(upnpShown(values) ? { forkUPnP: values.forkUPnP } : {}), // Fork addition (plan 54)
                         });
                         if(res.status == "OK") {
                             setStatus({ success: true });
@@ -409,7 +412,7 @@ const NewInstall = () => {
                         />)}
                         
                         
-                        {formik.values.HTTPSCertificateMode != "" && (formik.values.HTTPSCertificateMode != "DISABLED" || isDomain(formik.values.Hostname)) ? (
+                        {httpLocalShown(formik.values) ? (
                         <Grid size={{ xs: 12 }}>
                         <CosmosCheckbox 
                             label={<span>{t('mgmt.config.http.allowInsecureLocalAccessCheckbox.allowInsecureLocalAccessLabel')} &nbsp;
@@ -423,7 +426,7 @@ const NewInstall = () => {
                         {formik.values.allowHTTPLocalIPAccess && <Alert severity="warning"><Trans i18nKey="mgmt.config.http.allowInsecureLocalAccessCheckbox.allowInsecureLocalAccessWarning" /></Alert>}
                         </Grid>) : ""}
 
-                        {proposals && proposals.offerUPnP && /* Fork addition (plan 54) */ (
+                        {upnpShown(formik.values) && /* Fork addition (plan 54) */ (
                         <Grid size={{ xs: 12 }} data-fork-profile-upnp>
                         <CosmosCheckbox
                             label={sayProfileText(t, [UPNP_LABEL[0], UPNP_LABEL[1], { port: String(proposals.httpsPort) }])}

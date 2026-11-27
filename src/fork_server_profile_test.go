@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/azukaar/cosmos-server/src/utils"
@@ -140,6 +141,12 @@ func TestAServerProfileNotTrustedIsNone(t *testing.T) {
 		},
 		"no reachable": func() string {
 			return writeProfile(t, dir, strings.Replace(sampleServerProfile, `"reachable": "internet",`, ``, 1), 0o600)
+		},
+		"a pipe": func() string {
+			f := filepath.Join(dir, serverProfileFile)
+			os.Remove(f)
+			syscall.Mkfifo(f, 0o600)
+			return f
 		},
 		"a folder": func() string { f := filepath.Join(dir, serverProfileFile); os.Remove(f); os.Mkdir(f, 0o700); return f },
 	}
