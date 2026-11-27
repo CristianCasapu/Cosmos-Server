@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { addressCard, sayEntry } from '../../utils/publishedAddress'; // Fork addition (plan 55)
 import * as API from "../../api";
 import PrettyTableView from "../../components/tableView/prettyTableView";
 import { PlusOutlined, ReloadOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
@@ -307,9 +308,24 @@ const ZoneDialog = ({ zone, onClose, onSaved }) => {
   );
 };
 
+// Fork addition (plan 55): the address published for the managed names
+const PublishedAddress = ({ state }) => {
+  const { t } = useTranslation();
+  const card = addressCard(state, (d) => new Date(d).toLocaleString());
+  if (!card) return null;
+  return (
+    <Alert severity={card.severity} data-fork-published-address>
+      <strong>{sayEntry(t, card.title)}</strong>
+      {card.lines.map((l) => <div key={l[0]}>{sayEntry(t, l)}</div>)}
+      {card.notes.map((n) => <div key={n.text[0]} style={{ marginTop: 6 }} data-fork-address-note={n.text[0]}>{sayEntry(t, n.text)}</div>)}
+    </Alert>
+  );
+};
+
 const ConfigZones = () => {
   const { t } = useTranslation();
   const [zones, setZones] = useState(null);
+  const [published, setPublished] = useState(null); // Fork addition (plan 55)
   const [editZone, setEditZone] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   // Fork addition: the guided set-up for a domain at Cloudflare
@@ -321,6 +337,7 @@ const ConfigZones = () => {
     try {
       const res = await API.zones.list();
       setZones(res.data || []);
+      API.zones.published().then((r) => setPublished(r.data)).catch(() => setPublished(null)); // Fork addition (plan 55)
     } catch (err) {
       setZones([]);
     }
@@ -444,6 +461,8 @@ const ConfigZones = () => {
             {t('global.refresh')}
           </ResponsiveButton>
         </Stack>
+
+        <PublishedAddress state={published} />
 
         {zones === null ? (
           <center>

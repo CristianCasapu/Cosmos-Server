@@ -687,6 +687,38 @@
       "todo": "nothing.",
       "sample": {"at": "14:21", "duration": "6 minutes"}
     },
+    "dns.address.changed": {
+      "severity": "info", "category": "system",
+      "label": "Public address changed", "many": "address changes",
+      "preview": "Public address changed: {{previous}} to {{now}}",
+      "whatKey": "notif.dns.address.changed.what",
+      "todo": "nothing: the names Cosmos manages follow it.",
+      "sample": {"previous": "203.0.113.7", "now": "198.51.100.23"}
+    },
+    "dns.address.lost": {
+      "raw": ["answer"], "severity": "warn", "category": "system",
+      "label": "Public address not found", "many": "address lookups failing",
+      "preview": "Public address not found since {{since}}",
+      "whatKey": "notif.dns.address.lost.what",
+      "todo": "check that the server reaches the internet and the router answers.",
+      "sample": {"since": "14:05", "last": "203.0.113.7"}
+    },
+    "dns.address.found": {
+      "severity": "info", "category": "system", "closing": true, "closes": "dns.address.lost",
+      "label": "Public address found again", "many": "addresses found again",
+      "preview": "Public address found again: {{address}}",
+      "whatKey": "notif.dns.address.found.what",
+      "todo": "nothing.",
+      "sample": {"address": "203.0.113.7", "at": "14:21", "duration": "16 minutes"}
+    },
+    "dns.address.shared": {
+      "severity": "warn", "category": "system",
+      "label": "Router address not public", "many": "shared addresses",
+      "preview": "The router's address {{router}} is not a public one",
+      "whatKey": "notif.dns.address.shared.what",
+      "todo": "ask the provider for a public IPv4 address, or use a tunnel.",
+      "sample": {"router": "100.64.12.7", "published": "203.0.113.7"}
+    },
     "update.rejected": {
       "raw": ["summary"], "severity": "error", "category": "system",
       "label": "Server update refused", "many": "refused updates",

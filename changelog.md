@@ -10,6 +10,14 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 Merged into `custom` since `0.24.0-fork.41`, to be part of the next release:
 
+### Added
+- When the public address changes, you are told (the names Cosmos manages follow it within a minute, those served through Cloudflare stay proxied). You are also told when the address cannot be found for ten minutes, and when it is found again, and once when the router's own address is a carrier's shared one, which the internet cannot reach over IPv4.
+- The address comes from the router itself when it answers UPnP with a public address. No outside service is asked every 30 seconds then.
+- The Domains page shows the published address: where it comes from, when it last changed, when the records were last written, a lookup that fails, a shared address, and what is not rewritten (the domain's own name, records Cosmos did not make, IPv6).
+
+### Changed
+- A lookup of the public address that fails is logged once, not every 30 seconds.
+
 ### Fixed
 - A Monitoring alert on containers (such as the default "Anti Crypto-Miner") no longer acts on containers that no longer exist. The daily check covers every container measured that day, also short-lived ones removed since (builds, test runs), and sent a notification, an e-mail and a failed stop for each of them every night. When Docker cannot be asked, the alert acts as before.
 - The hourly and daily alerts send one e-mail per alert, naming every container or metric it fired on, instead of one e-mail each.

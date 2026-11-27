@@ -34,14 +34,18 @@ var notificationKinds = map[string]notificationKind{
 	"container.dying":         {"containers", "notif.container.dying.title"},
 	"container.startFailed":   {"containers", "notif.container.startFailed.title"},
 	"container.leftover":      {"containers", "notif.container.leftover.title"},
-	"app.installed":           {"containers", "notif.app.installed.title"},     // plan 45
-	"app.installMail.failed":  {"containers", "notif.app.installMail.title"},   // plan 45
-	"route.protected":         {"containers", "notif.route.protected.title"},   // plan 45
+	"app.installed":           {"containers", "notif.app.installed.title"},   // plan 45
+	"app.installMail.failed":  {"containers", "notif.app.installMail.title"}, // plan 45
+	"route.protected":         {"containers", "notif.route.protected.title"}, // plan 45
 	"snapshots.failed":        {"snapshots", "notif.snapshots.failed.title"},
 	"alert.disk":              {"monitoring", "notif.alert.disk.title"},
 	"alert.triggered":         {"monitoring", "notif.alert.triggered.title"},
 	"fail2ban.down":           {"fail2ban", "notif.fail2ban.down.title"},
 	"fail2ban.restored":       {"fail2ban", "notif.fail2ban.restored.title"},
+	"dns.address.changed":     {"server", "notif.dns.address.changed.title"}, // plan 55
+	"dns.address.lost":        {"server", "notif.dns.address.lost.title"},    // plan 55
+	"dns.address.found":       {"server", "notif.dns.address.found.title"},   // plan 55
+	"dns.address.shared":      {"server", "notif.dns.address.shared.title"},  // plan 55
 	"telegram.failed":         {"telegram", "notif.telegram.failed.title"},
 	"update.rejected":         {"updates", "notif.update.rejected.title"},
 	"originpull.expiring":     {"cloudflare", "header.notification.title.originPullExpiring"},
@@ -205,19 +209,19 @@ var notificationTexts = map[string]string{
 	"notif.step.app.logs":                  "Read the error below and the app's logs; check what changed: its settings, its image, a full disk, a service it needs.",
 	"notif.step.servapps.leftover":         "At the top of ServApps, put the previous container back or remove it",
 	// plan 45: an installation, and its e-mail
-	"notif.app.installed.title":     "{{name}} was installed",
-	"notif.app.installed.what":      "{{name}} was created. Its sign-in details (username, password, address) are on its page, under Sign-in details.",
-	"notif.app.installed.means":     "The passwords are kept only in the app's own settings; Cosmos shows them there after you confirm your password.",
-	"notif.app.installed.mailSent":  "An e-mail with the app's name, address and username (never a password) was sent to your address.",
-	"notif.app.installed.mailNone":  "No e-mail was sent: {{reason}}.",
-	"notif.app.installMail.title":   "The e-mail about {{name}} was not sent",
-	"notif.app.installMail.what":    "Cosmos could not send the e-mail about the installation of {{name}}: {{reason}}.",
-	"notif.app.installMail.means":   "Nothing else is affected: the app was created, and its sign-in details are on its page.",
-	"notif.step.app.signIn":         "Open the sign-in details of {{name}}",
-	"notif.step.config.mail":        "Check the e-mail settings (Configuration, General)",
-	"notif.route.protected.title":   "{{names}}: for administrators only",
-	"notif.route.protected.what":    "Cosmos made the URL {{names}} open for administrators only, behind Cosmos' sign-in: it leads to a tool that controls a database or has no sign-in of its own.",
-	"notif.route.protected.means":   "Only administrators reach it, after signing in to Cosmos. The URL's other settings are as you saved them.",
+	"notif.app.installed.title":    "{{name}} was installed",
+	"notif.app.installed.what":     "{{name}} was created. Its sign-in details (username, password, address) are on its page, under Sign-in details.",
+	"notif.app.installed.means":    "The passwords are kept only in the app's own settings; Cosmos shows them there after you confirm your password.",
+	"notif.app.installed.mailSent": "An e-mail with the app's name, address and username (never a password) was sent to your address.",
+	"notif.app.installed.mailNone": "No e-mail was sent: {{reason}}.",
+	"notif.app.installMail.title":  "The e-mail about {{name}} was not sent",
+	"notif.app.installMail.what":   "Cosmos could not send the e-mail about the installation of {{name}}: {{reason}}.",
+	"notif.app.installMail.means":  "Nothing else is affected: the app was created, and its sign-in details are on its page.",
+	"notif.step.app.signIn":        "Open the sign-in details of {{name}}",
+	"notif.step.config.mail":       "Check the e-mail settings (Configuration, General)",
+	"notif.route.protected.title":  "{{names}}: for administrators only",
+	"notif.route.protected.what":   "Cosmos made the URL {{names}} open for administrators only, behind Cosmos' sign-in: it leads to a tool that controls a database or has no sign-in of its own.",
+	"notif.route.protected.means":  "Only administrators reach it, after signing in to Cosmos. The URL's other settings are as you saved them.",
 
 	// --- snapshots
 	"notif.snapshots.failed.title": "The incremental backup had problems",
@@ -247,7 +251,25 @@ var notificationTexts = map[string]string{
 	"notif.fail2ban.restored.what":  "Fail2ban answers again since {{at}}.",
 	"notif.fail2ban.restored.means": "It did not answer for {{duration}}.",
 	"notif.step.security.open":      "Open Security (the Fail2ban section)",
-	"notif.step.fail2ban.host":      "On the server, look at the state and the log of the fail2ban service (for example with systemctl status fail2ban).",
+	// plan 55: the address published for the names Cosmos manages
+	"notif.dns.address.changed.title": "The public address changed",
+	"notif.dns.address.changed.what":  "The address the internet reaches this server at changed from {{previous}} to {{now}}.",
+	"notif.dns.address.changed.means": "Cosmos rewrites the names it manages within a minute (names served through Cloudflare stay proxied). The domain's own name and records Cosmos did not make keep the old address.",
+	"notif.dns.address.lost.title":    "The public address cannot be found",
+	"notif.dns.address.lost.what":     "Since {{since}} Cosmos cannot find the address the internet reaches this server at: neither the router nor an outside service gives it.",
+	"notif.dns.address.lost.means":    "The names Cosmos manages keep the last known address ({{last}}). If the address changed meanwhile, they point to the old one.",
+	"notif.dns.address.lost.doing":    "Cosmos looks every 30 seconds and tells you when it finds the address again.",
+	"notif.dns.address.found.title":   "The public address is found again",
+	"notif.dns.address.found.what":    "Cosmos finds the public address again since {{at}}: {{address}}.",
+	"notif.dns.address.found.means":   "It could not be found for {{duration}}.",
+	"notif.dns.address.shared.title":  "The router's address is not a public one",
+	"notif.dns.address.shared.what":   "The router's own internet address is {{router}}, which is not a public address (a carrier's shared address, or a second router in front of it). The internet sees {{published}}, which Cosmos publishes.",
+	"notif.dns.address.shared.means":  "Visitors cannot reach this server over IPv4 through that address, whatever the router forwards: names that are not served through Cloudflare do not answer, and Cloudflare cannot reach the server either.",
+	"notif.step.dns.domains":          "Open the domains in the HTTPS settings: the address, where it comes from and when the names were last written.",
+	"notif.step.dns.internet":         "Check that the server reaches the internet, and that the router answers UPnP or an outside service (api.ipify.org) can be reached.",
+	"notif.step.dns.shared":           "Ask the internet provider for a public IPv4 address, or use a tunnel (Cloudflare Tunnel, a VPN to a server with a public address).",
+	"notif.fact.dns.source":           "Address taken from",
+	"notif.step.fail2ban.host":        "On the server, look at the state and the log of the fail2ban service (for example with systemctl status fail2ban).",
 
 	// --- Telegram
 	"notif.telegram.failed.title": "Telegram messages are not delivered",

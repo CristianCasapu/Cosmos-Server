@@ -399,6 +399,9 @@ func Reconcile(zones []utils.DNSZoneConfig, index int, desired Desired) {
 	state.status = ZoneStatus{Supported: true, LastSync: time.Now(), Records: desired}
 	stateLock.Unlock()
 
+	if !changes.Empty() {
+		recordsWritten() // Fork addition: the Domains page says when, see fork_address.go
+	}
 	ForkAfterReconcile(zone, providerZone, desired, !changes.Empty()) // Fork addition: see fork_hooks.go
 }
 

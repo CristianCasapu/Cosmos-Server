@@ -116,7 +116,11 @@ function addresses() {
   ]);
 }
 
+// Fork addition (plan 55): nothing managed in the demo
+const published = () => ok({ managed: false, address: '', source: '', shared: false });
+
 export {
+  published,
   addresses,
   list,
   set,
