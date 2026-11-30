@@ -355,7 +355,9 @@ upstream_back() {
 # folder, the unit, the service, the packages; nothing of a migration)
 upstream_state() { # name
 	{
-		(cd /opt/cosmos && find . -printf '%y %m %p\n' | sort)
+		# a kill in the middle of the swap may leave no /opt/cosmos: that is a
+		# state to record, not a failure of the test bed
+		if [ -d /opt/cosmos ]; then (cd /opt/cosmos && find . -printf '%y %m %p\n' | sort); else echo 'no /opt/cosmos'; fi
 		sha256sum /etc/systemd/system/CosmosCloud.service /var/lib/cosmos/cosmos.config.json 2>/dev/null || true
 		systemctl is-enabled CosmosCloud || true
 		systemctl is-active CosmosCloud || true
