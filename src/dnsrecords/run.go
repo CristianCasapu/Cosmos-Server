@@ -149,6 +149,7 @@ func Trigger() {
 
 func pass() {
 	if !anyManagedZone() {
+		addressNotWatched() // Fork addition: a loss told is not left open, see fork_address.go
 		return
 	}
 

@@ -12,7 +12,7 @@ Merged into `custom` since `0.24.1-fork.43`, to be part of the next release:
 
 ### Added
 - When the public address changes, you are told (the names Cosmos manages follow it within a minute, those served through Cloudflare stay proxied). You are also told when the address cannot be found for ten minutes, and when it is found again, and once when the router's own address is a carrier's shared one, which the internet cannot reach over IPv4.
-- The address comes from the router itself when it answers UPnP with a public address and an outside service confirms it. The outside service is asked at each change and every 10 minutes then, instead of every 30 seconds.
+- The address comes from the router itself when it answers UPnP with a public address and an outside service confirms it. The outside service is asked at each change and every 3 minutes then, instead of every 30 seconds.
 - The Domains page shows the published address: where it comes from, when it last changed, when the records were last written, a lookup that fails, a shared address, and what is not rewritten (the domain's own name, records Cosmos did not make, IPv6).
 
 ### Changed

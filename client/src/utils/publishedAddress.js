@@ -4,8 +4,8 @@
 // nothing here imports the UI.
 
 const SOURCES = {
-  router: ['mgmt.dnsAddress.source.router', "the router's own address (UPnP): no outside service is asked"],
-  outside: ['mgmt.dnsAddress.source.outside', 'an outside service (api.ipify.org and others): the router did not give a public address'],
+  router: ['mgmt.dnsAddress.source.router', "the router's own address (UPnP), confirmed by an outside service every few minutes"],
+  outside: ['mgmt.dnsAddress.source.outside', 'an outside service (api.ipify.org and others): the router gave no public address, or one the internet does not see'],
   interface: ['mgmt.dnsAddress.source.interface', 'a network interface of this server (the HTTPS settings)'],
   fixed: ['mgmt.dnsAddress.source.fixed', 'the fixed address in the HTTPS settings'],
 };

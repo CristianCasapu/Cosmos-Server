@@ -19,6 +19,7 @@ package dnsrecords
 // pass. The state is served to the Domains page (AddressNow).
 
 import (
+	"errors"
 	"net"
 	"strings"
 	"sync"
@@ -75,12 +76,13 @@ var (
 )
 
 var (
-	addressMu   sync.Mutex
-	address     AddressState
-	lostTold    bool
-	looked      bool   // a look was made since the start (what is known is in memory only)
-	sharedTold  string // the address the shared-address notice was given for
-	detectState struct {
+	addressMu    sync.Mutex
+	address      AddressState
+	lostTold     bool
+	looked       bool                // a look was made since the start (what is known is in memory only)
+	sharedTold   = map[string]bool{} // the addresses the shared-address notice was given for (review: not again on a switch back)
+	disagreeTold string              // "router/outside" pair already logged (review: once, not every 30 s)
+	detectState  struct {
 		router string
 		shared bool
 	}
@@ -127,7 +129,9 @@ func AddressNow() AddressState {
 // verifyEvery is how long an outside service's confirmation of the router's
 // address holds: the router's word is published only while it agrees with
 // what the internet sees, checked at every change and at least this often.
-const verifyEvery = 10 * time.Minute
+// Review: 3 minutes, so that a router that keeps reporting its old address
+// after a failover or a reconnect is not followed for long.
+const verifyEvery = 3 * time.Minute
 
 var verified struct {
 	address string
@@ -142,6 +146,13 @@ var verified struct {
 func detectedAddress() (string, string, error) {
 	ip, public, err := routerAddress()
 	now := addressClock()
+	// review: a router that answers 0.0.0.0 (its WAN reconnecting) or no
+	// IPv4 address gave no address; it is not a carrier's shared one
+	if err == nil {
+		if parsed := net.ParseIP(ip); parsed == nil || parsed.To4() == nil || parsed.IsUnspecified() {
+			err = errNoRouterAddress
+		}
+	}
 	addressMu.Lock()
 	detectState.router, detectState.shared = "", false
 	if err == nil {
@@ -163,7 +174,14 @@ func detectedAddress() (string, string, error) {
 		if out == ip {
 			return ip, SourceRouter, nil
 		}
-		utils.Warn("[DynDNS] the router says its address is " + ip + ", the internet sees " + out + ": " + out + " is published")
+		pair := ip + "/" + out
+		addressMu.Lock()
+		tell := disagreeTold != pair
+		disagreeTold = pair
+		addressMu.Unlock()
+		if tell {
+			utils.Warn("[DynDNS] the router says its address is " + ip + ", the internet sees " + out + ": " + out + " is published (said once while this lasts)")
+		}
 	}
 	return out, SourceOutside, nil
 }
@@ -220,9 +238,24 @@ func addressSeen(setting string, found string, source string, err error) {
 	}
 	address.FailingSince, address.Error, lostTold = time.Time{}, "", false
 	address.Address, address.Source = found, source
-	if address.Shared && sharedTold != address.RouterAddress {
-		sharedTold = address.RouterAddress
+	if address.Shared && !sharedTold[address.RouterAddress] {
+		sharedTold[address.RouterAddress] = true
 		notifyAddressShared(address.RouterAddress, found)
+	}
+}
+
+var errNoRouterAddress = errors.New("the router gave no address")
+
+// addressNotWatched is told by pass() that no domain has its records managed
+// (review): a loss told before is closed quietly, since nothing looks any
+// more and nothing would ever end it.
+func addressNotWatched() {
+	addressMu.Lock()
+	open := lostTold || !address.FailingSince.IsZero()
+	lostTold, address.FailingSince, address.Error = false, time.Time{}, ""
+	addressMu.Unlock()
+	if open {
+		utils.ResolveThread(lostThread)
 	}
 }
 
@@ -246,7 +279,7 @@ func recordsWritten() {
 // sourceWords says a source in words (a fact's value is plain text).
 var sourceWords = map[string]string{
 	SourceRouter:    "the router's own address (UPnP)",
-	SourceOutside:   "an outside service (the router did not give a public address)",
+	SourceOutside:   "an outside service (the router gave no public address, or one the internet does not see)",
 	SourceInterface: "a network interface of this server",
 	SourceFixed:     "the fixed address in the settings",
 }

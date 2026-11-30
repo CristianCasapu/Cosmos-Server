@@ -35,7 +35,7 @@ func newAddressWorld(t *testing.T) *addressWorld {
 	notifyAddressShared = func(router, published string) { w.shared = append(w.shared, router+" "+published) }
 	reset := func() {
 		addressMu.Lock()
-		address, lostTold, sharedTold, looked = AddressState{}, false, "", false
+		address, lostTold, sharedTold, looked, disagreeTold = AddressState{}, false, map[string]bool{}, false, ""
 		verified.address, verified.at = "", time.Time{}
 		addressMu.Unlock()
 		currentAddress.Store("")
@@ -61,15 +61,15 @@ func (w *addressWorld) look() {
 }
 
 // The router's word is published while an outside service confirms it:
-// asked at the first look and every 10 minutes, not every 30 seconds.
-func TestTheRoutersPublicAddressIsConfirmedEveryTenMinutes(t *testing.T) {
+// asked at the first look and every 3 minutes, not every 30 seconds.
+func TestTheRoutersPublicAddressIsConfirmedEveryFewMinutes(t *testing.T) {
 	w := newAddressWorld(t)
 	w.router, w.routerPublic = "203.0.113.7", true
 	w.outside = "203.0.113.7"
 	for i := 0; i < 40; i++ { // 20 minutes
 		w.look()
 	}
-	if CurrentAddress() != "203.0.113.7" || w.outsideCalls != 2 {
+	if CurrentAddress() != "203.0.113.7" || w.outsideCalls != 7 {
 		t.Fatalf("address %q, outside asked %d times in 20 minutes", CurrentAddress(), w.outsideCalls)
 	}
 	st := AddressNow()
@@ -131,6 +131,44 @@ func TestACarriersSharedAddressIsSaidOncePerAddress(t *testing.T) {
 	w.look()
 	if len(w.shared) != 2 {
 		t.Errorf("a new shared address not told: %v", w.shared)
+	}
+	// review: a switch back to an address told before is not told again
+	w.router = "100.64.12.7"
+	w.look()
+	if len(w.shared) != 2 {
+		t.Errorf("told again on a switch back: %v", w.shared)
+	}
+}
+
+// review: a router answering 0.0.0.0 (its WAN reconnecting) gave no address:
+// no "shared address" notice, the outside service decides
+func TestARouterWithoutAnAddressIsNotASharedOne(t *testing.T) {
+	w := newAddressWorld(t)
+	w.router, w.routerPublic = "0.0.0.0", false
+	w.outside = "203.0.113.9"
+	for i := 0; i < 3; i++ {
+		w.look()
+	}
+	st := AddressNow()
+	if CurrentAddress() != "203.0.113.9" || st.Shared || st.RouterAddress != "" || len(w.shared) != 0 {
+		t.Fatalf("%q %+v told %v", CurrentAddress(), st, w.shared)
+	}
+}
+
+// review: with no managed domain left, a loss told before is closed (nothing
+// would ever end it) and the Telegram notifier is told it is no longer open
+func TestALossIsClosedWhenNothingIsWatched(t *testing.T) {
+	w := newAddressWorld(t)
+	w.outsideErr = errors.New("no answer")
+	for i := 0; i < 25; i++ { // more than 10 minutes
+		w.look()
+	}
+	if len(w.lost) != 1 {
+		t.Fatalf("lost told %v", w.lost)
+	}
+	addressNotWatched()
+	if open, known := utils.SourceThreadLevel(lostThread, lostThread); !known || open {
+		t.Fatalf("the loss still open (%v, %v)", open, known)
 	}
 }
 
