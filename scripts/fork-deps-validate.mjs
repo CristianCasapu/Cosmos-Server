@@ -58,6 +58,7 @@ for (const line of changed) {
   else if (path === 'go.sum') problem = after.split('\n').every((l) => l === '' || /^\S+ v\S+ h1:[A-Za-z0-9+/=]{44}$/.test(l)) ? null : 'go.sum: a line is not a checksum';
   else if (path.endsWith('package.json')) problem = lib.packageJsonChangeAllowed(before, after);
   else if (path.endsWith('package-lock.json')) problem = lib.lockAllowed(after);
+  else if (path === lib.VPN_IMAGE_FILE) problem = lib.vpnImageChangeAllowed(before, after);
   else problem = lib.changedLinesAllowed(path, before, after);
   if (problem) refuse(problem);
 }

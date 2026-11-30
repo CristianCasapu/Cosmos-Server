@@ -64,6 +64,11 @@ func refreshLocalNetworkSubnets() {
 		if network.Driver != "bridge" || network.Scope != "local" {
 			continue
 		}
+		// Fork addition (plan 56, review 5): the VPN's network carries the VPN's
+		// devices (NATed to its container's address), never a local container
+		if forkNotLocalNetwork(network.Labels) {
+			continue
+		}
 		for _, conf := range network.IPAM.Config {
 			if conf.Subnet == "" {
 				continue

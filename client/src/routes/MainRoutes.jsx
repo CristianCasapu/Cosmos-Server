@@ -27,6 +27,7 @@ import SingleRepoIndex from '../pages/backups/single-repo-index';
 import { isDomain } from '../utils/indexs';
 import SecurityDashboard from '../pages/security'; // Fork addition: security dashboard
 import SecurityAuditPage from '../pages/securityAudit'; // Fork addition: the audit page
+import VpnPage from '../pages/vpn'; // Fork addition (plan 56): the VPN
 import NotificationsPage from '../pages/notifications'; // Fork addition: the notifications page
 import NotificationDetails from '../pages/notifications/details'; // Fork addition: one notification in full
 import NotFound from '../pages/extra-pages/notFound'; // Fork addition: unknown addresses
@@ -238,6 +239,7 @@ const MainRoutes = {
             element: <SecurityDashboard />
         },
         { path: '/cosmos-ui/security-audit', element: <SecurityAuditPage /> }, // Fork addition: the audit page
+        { path: '/cosmos-ui/vpn', element: <VpnPage /> }, // Fork addition (plan 56): the VPN
         // Fork addition: the notifications page and one notification in full (by number, or by the reference a Telegram message carries)
         { path: '/cosmos-ui/notifications', element: <NotificationsPage /> },
         { path: '/cosmos-ui/notifications/r/:ref', element: <NotificationDetails /> },

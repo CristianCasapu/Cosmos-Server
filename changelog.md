@@ -11,10 +11,15 @@ The full description of every change, with its files and routes, is in [`FORK.md
 Merged into `custom` since `0.24.0-fork.41`, to be part of the next release:
 
 ### Added
+- A VPN: *Security > VPN* installs an OpenVPN server that Cosmos runs and manages, with its settings proposed (a random port that scanners do not try, a free tunnel network, the home network, and a name `vpn.<your domain>` kept on the home address), and asks the router for the port. Each device gets its own profile; per device you choose how it signs in (certificate only, with the Cosmos password, or with password and 2FA code) and whether only the home network or all its traffic goes through the VPN. A scan of the port gets no answer, wrong passwords lock the address and the device for 30 minutes and are reported under Security and on Telegram. The page shows the devices, the connections and the traffic, and revokes a lost device on its own.
 - `install.sh` asks, on a terminal, what it cannot find out by itself: where the server stands, whether it should be reachable from the internet, what the router can do and whether its address changes, and which protection to install, each with a proposal that Enter takes. Answers given as options are not asked, and without a terminal or with `--yes` nothing is asked. At the end it prints the answers as options for an unattended run.
 - The first-run wizard reads those answers and proposes from them: plain HTTP from the home network for a server at home, the router's forward of HTTPS through UPnP when the router can do it (otherwise the exact forward to make in the router), a word on a carrier's shared address and on the guided Cloudflare set-up. Each proposal can be changed.
 
+### Changed
+- Based on upstream Cosmos-Server 0.24.1 (its self-signed certificate names wildcard zones collapsed; the fork keeps its check that the certificate lists the server's addresses).
+
 ### Fixed
+- The configuration backup no longer stops at a socket or a pipe in Cosmos' folder (the VPN keeps one there).
 - A Monitoring alert on containers (such as the default "Anti Crypto-Miner") no longer acts on containers that no longer exist. The daily check covers every container measured that day, also short-lived ones removed since (builds, test runs), and sent a notification, an e-mail and a failed stop for each of them every night. When Docker cannot be asked, the alert acts as before.
 - The hourly and daily alerts send one e-mail per alert, naming every container or metric it fired on, instead of one e-mail each.
 

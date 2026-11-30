@@ -132,6 +132,15 @@ const (
 	SecEdgeBlockAdded = "edge.block.added"
 	SecEdgeUnblocked  = "edge.unblocked"
 
+	// Fork addition (plan 56): the VPN (src/openvpn). changed: an
+	// administrator's action (details: action); connected / refused: each
+	// connection the VPN let in or refused; locked: an address or a client
+	// locked after wrong tries.
+	SecVPNChanged   = "vpn.changed"
+	SecVPNConnected = "vpn.connected"
+	SecVPNRefused   = "vpn.refused"
+	SecVPNLocked    = "vpn.locked"
+
 	// Fork addition (plan 51): the copy of the monitoring history between the
 	// local file and PostgreSQL (src/monitorcopy) started or cancelled
 	SecMonitoringCopy = "config.monitoring.copy"

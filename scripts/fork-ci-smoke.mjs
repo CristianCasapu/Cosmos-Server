@@ -277,7 +277,8 @@ if (process.env.GALLERY !== '0') {
     const size = `${v.width}x${v.height}`;
     const dir = join(out, 'gallery', size);
     const r = await runScript('gallery-' + size, 'fork-ui-gallery.mjs', {
-      BASE: base, OUT: dir, ENGINES: 'chromium', VIEWPORTS: size, MODES: 'light', SET: 'smoke', CHECK: '1', TIMEOUT: '8000',
+      BASE: base, OUT: dir, ENGINES: process.env.GALLERY_ENGINES || 'chromium', VIEWPORTS: size,
+      ...(process.env.GALLERY_ONLY ? { ONLY: process.env.GALLERY_ONLY } : {}), MODES: 'light', SET: 'smoke', CHECK: '1', TIMEOUT: '8000',
       KNOWN_MESSAGES: KNOWN.map((k) => `(?:${k.source})`).join('|'),
       API_PER_MINUTE: String(Math.floor(460 / viewports.length)),
     });
@@ -289,7 +290,7 @@ if (process.env.GALLERY !== '0') {
     const summary = join(g.dir, 'summary.json');
     if (!existsSync(summary)) { fail(`gallery ${g.size}`, 'no summary.json'); continue; }
     const rows = JSON.parse(readFileSync(summary, 'utf8')).captures;
-    if (rows.length < 20) fail(`gallery ${g.size}`, `only ${rows.length} captures`);
+    if (rows.length < 20 && !process.env.GALLERY_ONLY) fail(`gallery ${g.size}`, `only ${rows.length} captures`);
     // every capture, guarded or not: no script error, no refusal of the script policy (both in `errors`)
     let ignored = 0;
     for (const r of rows.filter((x) => x.errors)) {

@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -96,5 +97,19 @@ func TestBackupListingSkipsAnEntryThatVanished(t *testing.T) {
 	}
 	if !skipBackupEntry(info, os.ErrPermission) {
 		t.Error("an entry reported with an error must be skipped")
+	}
+	// plan 56: a socket (the VPN's management socket) is left out
+	sock := filepath.Join(t.TempDir(), "mgmt.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	sinfo, err := os.Lstat(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !skipBackupEntry(sinfo, nil) {
+		t.Error("a socket must be skipped")
 	}
 }
