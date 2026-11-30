@@ -8,7 +8,17 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.0-fork.41`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.43`, to be part of the next release:
+
+### Added
+- When the public address changes, you are told (the names Cosmos manages follow it within a minute, those served through Cloudflare stay proxied). You are also told when the address cannot be found for ten minutes, and when it is found again, and once when the router's own address is a carrier's shared one, which the internet cannot reach over IPv4.
+- The address comes from the router itself when it answers UPnP with a public address and an outside service confirms it. The outside service is asked at each change and every 3 minutes then, instead of every 30 seconds.
+- The Domains page shows the published address: where it comes from, when it last changed, when the records were last written, a lookup that fails, a shared address, and what is not rewritten (the domain's own name, records Cosmos did not make, IPv6).
+
+### Changed
+- A lookup of the public address that fails is logged once, not every 30 seconds.
+
+## Fork 0.24.1-fork.43 — 2026-11-30
 
 ### Added
 - A VPN: *Security > VPN* installs an OpenVPN server that Cosmos runs and manages, with its settings proposed (a random port that scanners do not try, a free tunnel network, the home network, and a name `vpn.<your domain>` kept on the home address), and asks the router for the port. Each device gets its own profile; per device you choose how it signs in (certificate only, with the Cosmos password, or with password and 2FA code) and whether only the home network or all its traffic goes through the VPN. A scan of the port gets no answer, wrong passwords lock the address and the device for 30 minutes and are reported under Security and on Telegram. The page shows the devices, the connections and the traffic, and revokes a lost device on its own.
@@ -20,6 +30,10 @@ Merged into `custom` since `0.24.0-fork.41`, to be part of the next release:
 
 ### Fixed
 - The configuration backup no longer stops at a socket or a pipe in Cosmos' folder (the VPN keeps one there).
+
+## Fork 0.24.0-fork.42 — 2026-11-27
+
+### Fixed
 - A Monitoring alert on containers (such as the default "Anti Crypto-Miner") no longer acts on containers that no longer exist. The daily check covers every container measured that day, also short-lived ones removed since (builds, test runs), and sent a notification, an e-mail and a failed stop for each of them every night. When Docker cannot be asked, the alert acts as before.
 - The hourly and daily alerts send one e-mail per alert, naming every container or metric it fired on, instead of one e-mail each.
 

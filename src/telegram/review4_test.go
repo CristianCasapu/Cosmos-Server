@@ -90,6 +90,7 @@ var declaredPairs = map[string][]string{
 	"watch.stuck":             {"watch.recovered"},
 	"error.job":               {"job.restored"},
 	"monitoring.store.down":   {"monitoring.store.ended", "monitoring.store.restored"},
+	"dns.address.lost":        {"dns.address.found"},
 }
 
 func TestOnlyDeclaredPairsAreThreads(t *testing.T) {

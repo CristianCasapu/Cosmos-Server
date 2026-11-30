@@ -87,7 +87,8 @@ func resolveAddress(setting string) (string, error) {
 	setting = strings.TrimSpace(setting)
 
 	if setting == "" {
-		return DetectPublicIP()
+		address, _, err := detectedAddress() // Fork addition: the router first, see fork_address.go (upstream: DetectPublicIP())
+		return address, err
 	}
 	if strings.HasPrefix(setting, interfacePrefix) {
 		return InterfaceAddress(strings.TrimPrefix(setting, interfacePrefix))
@@ -110,10 +111,18 @@ func anyManagedZone() bool {
 }
 
 func refreshAddress() {
-	address, err := resolveAddress(utils.GetMainConfig().HTTPConfig.AdvertisedAddress)
+	setting := utils.GetMainConfig().HTTPConfig.AdvertisedAddress
+	// Fork addition: the source is known (router, outside, interface, fixed), see fork_address.go
+	var address, source string
+	var err error
+	if strings.TrimSpace(setting) == "" {
+		address, source, err = detectedAddress()
+	} else {
+		address, err = resolveAddress(setting)
+	}
+	addressSeen(setting, address, source, err) // Fork addition: said once per failure period, and told (fork_address.go)
 	if err != nil {
 		// keep advertising the last known address: a failed lookup is not a change of IP
-		utils.Warn("[DynDNS] cannot find the address to advertise: " + err.Error())
 		return
 	}
 
@@ -121,6 +130,7 @@ func refreshAddress() {
 		currentAddress.Store(address)
 		if previous != "" {
 			utils.Log("[DynDNS] advertised address changed from " + previous + " to " + address)
+			addressChanged(previous, address) // Fork addition: the administrators are told, see fork_address.go
 		}
 	}
 }
@@ -139,6 +149,7 @@ func Trigger() {
 
 func pass() {
 	if !anyManagedZone() {
+		addressNotWatched() // Fork addition: a loss told is not left open, see fork_address.go
 		return
 	}
 

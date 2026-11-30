@@ -415,6 +415,9 @@ const views = [
   { id: 'domains-turnstile-console', path: '/cosmos-ui/config-general/https', wait: 2000, patch: [
     ['/cosmos/api/turnstile', (j) => ({ ...j, data: { ...(j.data || {}), enabled: true, active: false, consoleOff: true, siteKey: '1x00000000000000000000AA', secretKey: '***', confirmed: true, problems: [] } })],
   ], captures: [{ at: '[data-turnstile-card]' }] },
+  // the address published for the managed names (plan 55): from the router; then not found and a carrier's shared address
+  { id: 'domains-address', path: '/cosmos-ui/config-general/https', wait: 2000, mock: [['/cosmos/api/dns-address', { status: 'OK', data: { managed: true, address: '198.51.100.23', source: 'router', previous: '203.0.113.7', changedAt: '2026-11-27T10:00:00Z', lastWrite: '2026-11-27T10:00:31Z', failingSince: '0001-01-01T00:00:00Z', routerAddress: '198.51.100.23', shared: false } }]], captures: [{ at: '[data-fork-published-address]' }] },
+  { id: 'domains-address-problems', path: '/cosmos-ui/config-general/https', wait: 2000, mock: [['/cosmos/api/dns-address', { status: 'OK', data: { managed: true, address: '203.0.113.7', source: 'outside', changedAt: '0001-01-01T00:00:00Z', lastWrite: '2026-11-27T09:00:00Z', failingSince: '2026-11-27T10:00:00Z', error: 'no answer from api.ipify.org', routerAddress: '100.64.12.7', shared: true } }]], captures: [{ at: '[data-fork-published-address]' }] },
   // blocks at Cloudflare's edge (fixtures): the card with its list (cards on a phone), what leads to a block,
   // and on the security dashboard the chip "At Cloudflare until ..." and the "Block at Cloudflare" dialog
   { id: 'domains-edge', path: '/cosmos-ui/config-general/https', wait: 2000, guard: true, mock: edgeMock, captures: [

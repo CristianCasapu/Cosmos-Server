@@ -86,7 +86,18 @@ export default function createZonesAPI(apiFetch: ApiFetch) {
     }))
   }
 
+  // Fork addition (plan 55): the address published for the managed names (src/fork_dns_address.go)
+  function published(): Promise<ApiResponse<any>> {
+    return wrap(apiFetch('/cosmos/api/dns-address', {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+    }), true)
+  }
+
   return {
+    published, // Fork addition
     addresses,
     list,
     set,
