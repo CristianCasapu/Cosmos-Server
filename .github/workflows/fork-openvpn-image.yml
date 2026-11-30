@@ -27,6 +27,9 @@ concurrency:
   cancel-in-progress: false
 env:
   REPO: ghcr.io/cristiancasapu/cosmos-openvpn
+# A push that does not touch the image itself (fork/openvpn/) only runs the
+# end-to-end test: "weekly" moves on a change of the image, on the weekly
+# rebuild and when run by hand, not at every change of the Go code.
 jobs:
   build:
     if: github.repository == 'CristianCasapu/Cosmos-Server'
@@ -53,6 +56,7 @@ jobs:
       - name: End-to-end test
         run: IMAGE=cosmos-openvpn:test CACHE="$RUNNER_TEMP" sudo -E sh scripts/fork-openvpn-e2e.sh
       - name: Push this architecture
+        if: github.event_name != 'push' || contains(toJSON(github.event.commits), 'fork/openvpn/')
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -65,6 +69,7 @@ jobs:
           docker logout ghcr.io
   publish:
     needs: build
+    if: github.event_name != 'push' || contains(toJSON(github.event.commits), 'fork/openvpn/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
