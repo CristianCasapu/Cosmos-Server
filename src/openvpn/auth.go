@@ -27,8 +27,8 @@ var (
 )
 
 type lockEntry struct {
-	fails  []time.Time
-	until  time.Time
+	fails []time.Time
+	until time.Time
 }
 
 type lockout struct {

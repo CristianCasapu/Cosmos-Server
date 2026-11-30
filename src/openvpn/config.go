@@ -52,16 +52,16 @@ type Settings struct {
 
 // Client is one device (a certificate).
 type Client struct {
-	ID      string // the certificate's common name
-	Name    string // shown in the panel
-	User    string `json:",omitempty"` // the Cosmos user whose password/2FA it uses
-	Auth    string
-	Traffic string
-	Address string // its fixed address in the tunnel
-	Serial  string
-	Created int64
-	Revoked int64 `json:",omitempty"` // when; a revoked client stays listed for its history
-	Disabled bool `json:",omitempty"` // refused at connection, not revoked
+	ID       string // the certificate's common name
+	Name     string // shown in the panel
+	User     string `json:",omitempty"` // the Cosmos user whose password/2FA it uses
+	Auth     string
+	Traffic  string
+	Address  string // its fixed address in the tunnel
+	Serial   string
+	Created  int64
+	Revoked  int64 `json:",omitempty"` // when; a revoked client stays listed for its history
+	Disabled bool  `json:",omitempty"` // refused at connection, not revoked
 }
 
 var hostnameRule = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)

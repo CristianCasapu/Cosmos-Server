@@ -199,12 +199,12 @@ func vpnPortFree(port int, own int) bool {
 }
 
 type vpnProposal struct {
-	Settings  openvpn.Settings
-	Sources   map[string]string // where each proposal came from
-	Domains   []string          // where a name can be given
-	Users     []vpnUser
-	UPnPOn    bool   // the router is asked for ports at all
-	PublicIP  string `json:",omitempty"`
+	Settings openvpn.Settings
+	Sources  map[string]string // where each proposal came from
+	Domains  []string          // where a name can be given
+	Users    []vpnUser
+	UPnPOn   bool   // the router is asked for ports at all
+	PublicIP string `json:",omitempty"`
 }
 
 type vpnUser struct {

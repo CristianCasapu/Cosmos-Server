@@ -52,13 +52,13 @@ func hostConfig(s Settings) (*container.HostConfig, nat.PortSet, error) {
 		return nil, nil, err
 	}
 	hc := &container.HostConfig{
-		PortBindings: nat.PortMap{port: []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: strconv.Itoa(s.Port)}}},
-		CapDrop:      []string{"ALL"},
-		CapAdd:       []string{"NET_ADMIN", "NET_RAW", "SETUID", "SETGID"},
-		SecurityOpt:  []string{"no-new-privileges:true"},
-		Sysctls:      map[string]string{"net.ipv4.ip_forward": "1"},
+		PortBindings:   nat.PortMap{port: []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: strconv.Itoa(s.Port)}}},
+		CapDrop:        []string{"ALL"},
+		CapAdd:         []string{"NET_ADMIN", "NET_RAW", "SETUID", "SETGID"},
+		SecurityOpt:    []string{"no-new-privileges:true"},
+		Sysctls:        map[string]string{"net.ipv4.ip_forward": "1"},
 		ReadonlyRootfs: true,
-		Tmpfs:        map[string]string{"/tmp": "rw,noexec,nosuid,size=4m", "/run": "rw,noexec,nosuid,size=4m"},
+		Tmpfs:          map[string]string{"/tmp": "rw,noexec,nosuid,size=4m", "/run": "rw,noexec,nosuid,size=4m"},
 		Mounts: []mount.Mount{
 			{Type: mount.TypeBind, Source: serverDir(), Target: confDir, ReadOnly: true},
 			{Type: mount.TypeBind, Source: mgmtDir(), Target: "/run/openvpn-mgmt"},

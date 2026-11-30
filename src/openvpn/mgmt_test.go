@@ -2,8 +2,8 @@ package openvpn
 
 import (
 	"bufio"
-	"fmt"
 	"encoding/base64"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -90,7 +90,7 @@ func (f *fakeServer) event(kind, cid, kid string, env map[string]string) {
 type nopHandler struct{}
 
 func (nopHandler) ClientEvent(*Mgmt, ClientEvent) {}
-func (nopHandler) ByteCount(string, int64, int64)  {}
+func (nopHandler) ByteCount(string, int64, int64) {}
 
 func TestMgmtCommandsAndStatus(t *testing.T) {
 	m, f := startFake(t, nopHandler{})

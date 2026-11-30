@@ -25,7 +25,7 @@ import (
 type Keys struct {
 	CA         KeyPair
 	Server     KeyPair
-	TC2Server  string            // tls-crypt-v2 server key
+	TC2Server  string             // tls-crypt-v2 server key
 	ClientCert map[string]KeyPair `json:",omitempty"` // by client id
 	ClientTC2  map[string]string  `json:",omitempty"` // tls-crypt-v2 client keys
 }
@@ -51,9 +51,9 @@ var (
 // SetBaseDir is for Init and the tests.
 func SetBaseDir(dir string) { stMu.Lock(); baseDir = dir; stMu.Unlock() }
 
-func stateFile() string  { return filepath.Join(baseDir, "state.json") }
-func serverDir() string  { return filepath.Join(baseDir, "server") }
-func mgmtDir() string    { return filepath.Join(baseDir, "mgmt") }
+func stateFile() string      { return filepath.Join(baseDir, "state.json") }
+func serverDir() string      { return filepath.Join(baseDir, "server") }
+func mgmtDir() string        { return filepath.Join(baseDir, "mgmt") }
 func HostMgmtSocket() string { return filepath.Join(mgmtDir(), "mgmt.sock") }
 
 // errNoState: the VPN was never configured.

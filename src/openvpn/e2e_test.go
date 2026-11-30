@@ -33,10 +33,10 @@ import (
 )
 
 type e2e struct {
-	t   *testing.T
-	ctx context.Context
-	d   *client.Client
-	dir string
+	t    *testing.T
+	ctx  context.Context
+	d    *client.Client
+	dir  string
 	made []string
 	nets []string
 }
