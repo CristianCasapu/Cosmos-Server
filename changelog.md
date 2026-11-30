@@ -8,7 +8,9 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.1-fork.43`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.44`, to be part of the next release: nothing yet.
+
+## Fork 0.24.1-fork.44 — 2026-11-30
 
 ### Added
 - When the public address changes, you are told (the names Cosmos manages follow it within a minute, those served through Cloudflare stay proxied). You are also told when the address cannot be found for ten minutes, and when it is found again, and once when the router's own address is a carrier's shared one, which the internet cannot reach over IPv4.
@@ -17,6 +19,9 @@ Merged into `custom` since `0.24.1-fork.43`, to be part of the next release:
 
 ### Changed
 - A lookup of the public address that fails is logged once, not every 30 seconds.
+
+### Fixed
+- Dependencies: gorilla/websocket to the fix of GO-2026-6278 (a weak random mask), OpenTelemetry 1.47.0 (GO-2026-6974).
 
 ## Fork 0.24.1-fork.43 — 2026-11-30
 
