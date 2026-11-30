@@ -69,7 +69,7 @@ SCRATCH=${SCRATCH:-/storage/dev/.cache/$PREFIX/e2e}
 RESULTS=${RESULTS:-$SCRATCH-results}
 ALL_SYSTEMS="debian12 debian13 ubuntu2404 ubuntu2604"
 SYSTEMS=${SYSTEMS:-$ALL_SYSTEMS}
-ALL_CASES="fresh byhand refusals tampered dryrun unavailable locked aptdaily aptrace apthang aptfail netcut interrupt docker-there hop trust env pieces wizardbind migrate migrate-refusals migrate-fail migrate-interrupt"
+ALL_CASES="fresh byhand refusals tampered dryrun unavailable locked aptdaily aptrace apthang aptfail netcut interrupt docker-there hop trust env pieces wizardbind questions migrate migrate-refusals migrate-fail migrate-interrupt"
 CASES=${CASES:-$ALL_CASES}
 JOBS=${JOBS:-4}
 REPO=example-owner/cosmos-fork
@@ -818,6 +818,19 @@ case_wizardbind() { # where the wizard really listens: an untrusted marker said 
 	M "$m" m_wizardbind_2
 	D network disconnect "$PREFIX-$sys-v6" "$m" >/dev/null 2>&1 || true
 	D network rm "$PREFIX-$sys-v6" >/dev/null 2>&1 || true
+}
+
+case_questions() { # the questions on a terminal: given answers not asked, --yes, wrong answers, the router's proposals; a real install's profile
+	local sys=$1 m igd
+	m=$(start_machine "$sys" questions)
+	D rm -f "$PREFIX-$sys-igdq" >/dev/null 2>&1 || true
+	D run -d --name "$PREFIX-$sys-igdq" --network "$PREFIX-$sys" -v /e2e/bin:/bin-e2e:ro "$DEBIAN13" /bin-e2e/fake-igd >/dev/null
+	sleep 2
+	# shellcheck disable=SC2034 # read by M (passed by name)
+	igd=$(D inspect -f "{{(index .NetworkSettings.Networks \"$PREFIX-$sys\").IPAddress}}" "$PREFIX-$sys-igdq")
+	M "$m" m_questions_1 igd
+	D rm -f "$PREFIX-$sys-igdq" >/dev/null
+	M "$m" m_questions_2
 }
 
 case_migrate() { # upstream 0.24.0 (the fork's base) moved, then the fork's own update; 0.23.4 moved through the hop to a newer release's migrate.sh

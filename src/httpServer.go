@@ -860,17 +860,20 @@ func InitServer() *mux.Router {
 	oldDomains := baseMainConfig.HTTPConfig.TLSKeyHostsCached
 	// falledBack := false
 
+	// served on IPs and unknown hostnames: wildcard zones stay collapsed
+	selfDomains := utils.SelfSignedHostnames(config, domains)
+
 	// Check if self-signed certificate needs refresh
 	selfSignedNeedsRefresh := baseMainConfig.HTTPConfig.ForceHTTPSCertificateRenewal ||
 			(selfTLSCert == "" || selfTLSKey == "") ||
-			utils.HasAnyNewItem(domains, baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached) ||
-			utils.CertificateLacksIP(selfTLSCert, domains) || // Fork addition: made before addresses were listed as addresses, see utils/fork_certificate_names.go
+			utils.HasAnyNewItem(selfDomains, baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached) ||
+			utils.CertificateLacksIP(selfTLSCert, selfDomains) || // Fork addition: made before addresses were listed as addresses, see utils/fork_certificate_names.go
 			!CertificateIsExpiredSoon(baseMainConfig.HTTPConfig.SelfTLSValidUntil)
-	
+
 	// Always ensure we have a valid self-signed certificate
 	if selfSignedNeedsRefresh {
-			utils.Log("Generating new self-signed TLS certificate for domains: " + strings.Join(domains, ", "))
-			pub, priv, err := utils.GenerateRSAWebCertificates(domains)
+			utils.Log("Generating new self-signed TLS certificate for domains: " + strings.Join(selfDomains, ", "))
+			pub, priv, err := utils.GenerateRSAWebCertificates(selfDomains)
 			baseMainConfig = utils.GetBaseMainConfig()
 
 			if err != nil {
@@ -878,7 +881,7 @@ func InitServer() *mux.Router {
 			} else {
 					baseMainConfig.HTTPConfig.SelfTLSCert = pub
 					baseMainConfig.HTTPConfig.SelfTLSKey = priv
-					baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached = domains
+					baseMainConfig.HTTPConfig.SelfTLSKeyHostsCached = selfDomains
 					baseMainConfig.HTTPConfig.SelfTLSValidUntil = time.Now().AddDate(0, 0, 364)
 					utils.SetBaseMainConfig(baseMainConfig)
 					utils.Log("Saved new self-signed TLS certificate")
@@ -1246,6 +1249,8 @@ func InitServer() *mux.Router {
 	registerNotificationRoutes(srapiAdmin) // Fork addition: the notifications page and details, see fork_notifications.go
 	registerFail2banRoutes(srapiAdmin) // Fork addition: Fail2ban status, unban and settings, see fork_fail2ban.go
 	registerDNSAddressRoute(srapiAdmin) // Fork addition: the address published for the managed names, see fork_dns_address.go
+	registerOpenVPNRoutes(srapiAdmin) // Fork addition: the VPN, see fork_openvpn.go (plan 56)
+	registerServerProfileRoute(srapiAdmin) // Fork addition: the answers given to install.sh, for the wizard, see fork_server_profile.go
 	registerProtectionRoutes(srapiAdmin) // Fork addition: the state of the protection pieces, read only, see fork_protection.go
 	registerTurnstileRoutes(srapiAdmin) // Fork addition: Cloudflare Turnstile settings, see fork_turnstile.go
 	registerEdgeBlockRoutes(srapiAdmin) // Fork addition: blocks at Cloudflare's edge, see fork_edgeblock.go

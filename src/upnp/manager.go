@@ -314,9 +314,19 @@ type plan struct {
 	signature string
 }
 
+// stillNewInstall: the first-run wizard is not done (a variable for the tests).
+var stillNewInstall = func() bool { return utils.GetMainConfig().NewInstall }
+
 func makePlan(cfg utils.HTTPConfig, now time.Time) plan {
 	p := plan{cfg: cfg}
-	own, err := desiredMappings(cfg)
+	ownCfg := cfg
+	if stillNewInstall() {
+		// Fork addition (plan 54): the wizard may switch the forward on at its
+		// HTTPS step; nothing is asked of the router before the wizard is done
+		// (an abandoned wizard leaves no forward behind)
+		ownCfg.UPnP.Enabled = false
+	}
+	own, err := desiredMappings(ownCfg)
 	p.cfgErr = err
 	p.reserved, _ = reservedPorts(cfg.UPnP.ReservedPorts)
 	for _, m := range own {

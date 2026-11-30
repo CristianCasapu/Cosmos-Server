@@ -1,0 +1,97 @@
+# Fork addition (plan 56): the VPN's image, ghcr.io/cristiancasapu/cosmos-openvpn.
+#
+# Built from fork/openvpn on both architectures (each on a runner of its own:
+# no emulation), each tested end to end (scripts/fork-openvpn-e2e.sh: real
+# clients, the authentication modes, the firewall per client, revocation, a
+# scan, the lockout, the container's hardening) BEFORE it is pushed; then one
+# multi-architecture tag "weekly" (and a dated one) is made from the two.
+# Cosmos never follows a tag: src/openvpn/image.go names a digest, which the
+# weekly dependency update (fork-deps-update.mjs, step vpn-image) moves to the
+# digest of "weekly", through the full checks and a signed release.
+#
+# The package must be public (once, by the owner: GitHub > Packages >
+# cosmos-openvpn > Package settings > Change visibility), or servers cannot pull
+# it without a token.
+name: VPN image
+on:
+  push:
+    branches: [custom]
+    paths: ['fork/openvpn/**', 'scripts/fork-openvpn-e2e.sh', 'src/openvpn/**', '.github/workflows/fork-openvpn-image.yml']
+  schedule:
+    # Saturday 13:17 UTC, two hours before the dependency update: Alpine's fixes of the week
+    - cron: '17 13 * * 6'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: vpn-image
+  cancel-in-progress: false
+env:
+  REPO: ghcr.io/cristiancasapu/cosmos-openvpn
+# A push that does not touch the image itself (fork/openvpn/) only runs the
+# end-to-end test: "weekly" moves on a change of the image, on the weekly
+# rebuild and when run by hand, not at every change of the Go code.
+jobs:
+  build:
+    if: github.repository == 'CristianCasapu/Cosmos-Server'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build --pull --no-cache -t "cosmos-openvpn:test" fork/openvpn
+      - name: The versions inside
+        run: docker run --rm cosmos-openvpn:test --version | head -2
+      - name: End-to-end test
+        run: IMAGE=cosmos-openvpn:test CACHE="$RUNNER_TEMP" sudo -E sh scripts/fork-openvpn-e2e.sh
+      - name: Push this architecture
+        if: github.event_name != 'push' || contains(toJSON(github.event.commits), 'fork/openvpn/')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          ARCH: ${{ matrix.arch }}
+          RUN: ${{ github.run_id }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker tag cosmos-openvpn:test "$REPO:build-$RUN-$ARCH"
+          docker push "$REPO:build-$RUN-$ARCH"
+          docker logout ghcr.io
+  publish:
+    needs: build
+    if: github.event_name != 'push' || contains(toJSON(github.event.commits), 'fork/openvpn/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: One tag for both architectures
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          RUN: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          day=$(date -u +%Y%m%d)
+          docker buildx imagetools create -t "$REPO:weekly" -t "$REPO:$day-${SHA:0:7}" "$REPO:build-$RUN-amd64" "$REPO:build-$RUN-arm64"
+          digest=$(docker buildx imagetools inspect "$REPO:weekly" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          docker logout ghcr.io
+          {
+            echo "### VPN image"
+            echo
+            echo "\`$REPO@$digest\`"
+            echo
+            echo "The next dependency update moves src/openvpn/image.go to it."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -21,12 +21,13 @@ const code = process.env.SETUP_CODE || '';
 const out = process.env.OUT || 'out';
 const engine = process.env.ENGINE || 'chromium';
 const size = process.env.SIZE || 'd';
+const profile = process.env.PROFILE || 'none'; // the server profile the instance was given (fork-ui-check-setup-code.sh)
 const viewports = { d: { width: 1366, height: 900 }, m: { width: 390, height: 844 } };
 const kinds = { chromium, firefox, webkit };
 mkdirSync(out, { recursive: true });
 
 let failed = 0;
-const label = `${engine}/${size}`;
+const label = `${profile}/${engine}/${size}`;
 const check = (what, ok, detail) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}: ${what}${detail ? ' (' + detail + ')' : ''}`);
   if (!ok) failed++;
@@ -42,7 +43,7 @@ const ctx = await browser.newContext({ viewport: viewports[size], serviceWorkers
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-const shot = (name) => page.screenshot({ path: `${out}/setup-${engine}-${size}-${name}.png`, fullPage: true }).catch(() => {});
+const shot = (name) => page.screenshot({ path: `${out}/setup-${profile}-${engine}-${size}-${name}.png`, fullPage: true }).catch(() => {});
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 // --- the code
@@ -92,6 +93,35 @@ await sleep(1500);
 await shot('https');
 const hostname = page.locator('input[name=Hostname]');
 check('the HTTPS step is shown', await hostname.waitFor({ timeout: 15000 }).then(() => true, () => false));
+// the server profile's proposals (plan 54, client/src/utils/serverProfile.js)
+await sleep(500);
+const boxShown = (await page.locator('[data-fork-server-profile]').count()) === 1;
+const upnpBox = page.locator('[data-fork-profile-upnp] input[type=checkbox]');
+const httpBox = page.locator('input[name=allowHTTPLocalIPAccess]');
+const stepText = await page.locator('body').innerText();
+if (profile === 'none') {
+  check('no profile: no profile box', !boxShown);
+  check('no profile: no UPnP proposal', (await upnpBox.count()) === 0);
+} else {
+  check('the profile box is shown', boxShown);
+}
+if (profile === 'home') {
+  check('home: plain HTTP from the home network ticked', await httpBox.isChecked().catch(() => false));
+  check('home: said nothing is opened', /nothing is opened to the internet/.test(stepText));
+}
+if (profile === 'upnp') {
+  check('UPnP: the forward proposed and ticked', await upnpBox.isChecked().catch(() => false));
+  check('UPnP: the router named', /Router: Test Router 1/.test(stepText));
+  check('UPnP: the changing address said', /names Cosmos manages are rewritten/.test(stepText));
+  check('UPnP: the Cloudflare set-up said', /guided set-up on the Domains page/.test(stepText));
+}
+if (profile === 'forward') {
+  check('forward: no UPnP proposal', (await upnpBox.count()) === 0);
+  check('forward: the forward to make by hand', /forward the outside port 443 to 192\.168\.1\.10 port 2053/.test(stepText));
+  check('forward: plain HTTP not proposed', !(await httpBox.isChecked().catch(() => false)));
+}
+check('no sideways scroll on the HTTPS step', (await overflow()) <= 0);
+await shot('https-profile');
 await page.locator('form button[type=submit]').first().click(); // HTTPS as proposed
 const admin = page.locator('input[name=nickname]');
 check('the HTTPS step is accepted with the same code', await admin.waitFor({ timeout: 20000 }).then(() => true, () => false), await alert());

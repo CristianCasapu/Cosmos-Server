@@ -208,7 +208,7 @@ func main() {
 }
 
 // @title Cosmos Server API
-// @version 0.24.0
+// @version 0.24.1
 // @description REST API for Cosmos Cloud server management
 // @BasePath /cosmos
 // @securityDefinitions.apikey BearerAuth
@@ -217,6 +217,7 @@ func main() {
 func cosmos() {
 	startSecurityRecord() // Fork addition: the security record, see fork_security_hooks.go
 	startFail2ban() // Fork addition: records new Fail2ban bans, see fork_fail2ban.go
+	startOpenVPN()  // Fork addition: the VPN's management connection, see fork_openvpn.go (plan 56)
 	utils.PushShieldMetrics = metrics.PushShieldMetrics
 	utils.GetContainerIPByName = docker.GetContainerIPByName
 	utils.IsLocalDockerIP = docker.IsLocalDockerIP

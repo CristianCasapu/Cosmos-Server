@@ -146,6 +146,26 @@ const SENTENCES = {
   'shield.ban.permanent': { text: 'SmartShield banned a client until it is unbanned', ip: true },
   'shield.unban': { text: '{{actor}} unbanned {{target}}', ip: true },
   'firewall.ban': { text: 'Fail2ban banned a client at the firewall' },
+  // plan 56: the VPN
+  'vpn.changed': {
+    text: '{{actor}} changed the VPN', ip: true,
+    pick: (e) => detail(e, 'action'),
+    variants: {
+      install: '{{actor}} installed the VPN',
+      settings: '{{actor}} changed the VPN settings',
+      uninstall: '{{actor}} uninstalled the VPN',
+      restart: '{{actor}} restarted the VPN',
+      unlock: '{{actor}} lifted the VPN locks',
+      'client.add': '{{actor}} added the VPN client {{target}}',
+      'client.edit': '{{actor}} changed the VPN client {{target}}',
+      'client.revoke': '{{actor}} revoked the VPN client {{target}}',
+      'client.disconnect': '{{actor}} disconnected the VPN client {{target}}',
+      profile: '{{actor}} downloaded the VPN profile of {{target}}',
+    },
+  },
+  'vpn.connected': { text: '{{target}} connected to the VPN', ip: true },
+  'vpn.refused': { text: 'the VPN refused {{target}}', ip: true },
+  'vpn.locked': { text: 'the VPN locked {{target}} after wrong tries', ip: true },
   'firewall.unban': { text: '{{actor}} lifted the Fail2ban ban of {{target}}', ip: true },
   'firewall.settings.saved': { text: '{{actor}} changed the Fail2ban settings', ip: true },
   'upnp.port.opened': { text: '{{actor}} asked the router to open port {{port}} of {{target}} to the internet', ip: true },
@@ -404,13 +424,13 @@ export function auditSentence(event, t = identity) {
 // The outcome a kind has by itself (the catalogue's): a "failed login" that
 // failed needs no ": it failed".
 const FAILED_KINDS = ['auth.login.failed', 'auth.mfa.failed', 'auth.sudo.failed', 'auth.reset.rejected', 'auth.register.failed', 'recorder.dropped', 'auth.turnstile.unavailable', 'telegram.warning.lost', 'telegram.thread.dropped'];
-const DENIED_KINDS = ['auth.session.forged', 'auth.session.rejected', 'token.invalid', 'token.expired', 'token.ip.denied', 'access.denied', 'access.grant.denied', 'access.ip.denied', 'access.local.denied', 'access.origin.denied', 'access.foreign.denied', 'auth.turnstile.missing', 'auth.turnstile.failed'];
+const DENIED_KINDS = ['vpn.refused', 'auth.session.forged', 'auth.session.rejected', 'token.invalid', 'token.expired', 'token.ip.denied', 'access.denied', 'access.grant.denied', 'access.ip.denied', 'access.local.denied', 'access.origin.denied', 'access.foreign.denied', 'auth.turnstile.missing', 'auth.turnstile.failed'];
 
 function defaultOutcome(kind) {
   if (FAILED_KINDS.includes(kind)) return 'failed';
   if (DENIED_KINDS.includes(kind)) return 'denied';
   if (kind.startsWith('shield.') && kind !== 'shield.unban') return 'blocked';
-  if (kind === 'scan.probe' || kind === 'auth.mfa.locked' || kind === 'firewall.ban' || kind === 'edge.blocked') return 'blocked';
+  if (kind === 'scan.probe' || kind === 'auth.mfa.locked' || kind === 'firewall.ban' || kind === 'edge.blocked' || kind === 'vpn.locked') return 'blocked';
   return 'ok';
 }
 
@@ -429,6 +449,7 @@ export const KIND_GROUPS = [
   { id: 'settings', label: 'Settings and URLs', kinds: ['config.*', 'route.*'] },
   { id: 'containers', label: 'Containers and terminals', kinds: ['container.*', 'host.*', 'snapshot.*', 'credentials.*' /* Fork addition (plan 45) */] },
   { id: 'server', label: 'Server and SmartShield', kinds: ['server.*', 'shield.unban', 'firewall.unban', 'firewall.settings.saved', 'upnp.*', 'expose.*', 'edge.block.added', 'edge.unblocked'] },
+  { id: 'vpn', label: 'VPN', kinds: ['vpn.*'] /* plan 56 */ },
   { id: 'refused', label: 'Permissions refused', kinds: ['access.*'] },
   { id: 'other', label: 'Other changes', kinds: ['api.change', 'telegram.*' /* plan 48 */] },
 ];

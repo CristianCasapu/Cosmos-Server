@@ -100,6 +100,9 @@ func TestOnlyTheseIncidentsAreHigh(t *testing.T) {
 		// jail's threshold through Cloudflare, and Cosmos issues at most 60
 		// an hour (src/edgeblock)
 		utils.SecEdgeBlocked: true,
+		// plan 56: like a 2FA lock, only a holder of a valid VPN profile
+		// (its certificate and tls-crypt-v2 key) gets as far as a password
+		utils.SecVPNLocked: true,
 	}
 	for kind, described := range catalogue {
 		if described.Class == ClassIncident && described.severity == SeverityHigh && !want[kind] {

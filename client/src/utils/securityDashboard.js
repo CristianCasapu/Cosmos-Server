@@ -38,6 +38,7 @@ export const LINKS = {
   shield: { url: '/cosmos-ui/config-url/shield', label: ['security.link.shield', 'Open SmartShield'] },
   urls: { url: '/cosmos-ui/config-url', label: ['security.link.urls', 'Open the URLs'] },
   domains: { url: '/cosmos-ui/config-general/https', label: ['security.link.domains', 'Open the domains'] }, // Fork addition: blocks at Cloudflare
+  vpn: { url: '/cosmos-ui/vpn', label: ['security.link.vpn', 'Open the VPN'] }, // plan 56
 };
 
 // stopped: 'yes' Cosmos refused or blocked it; 'no' it was let through (not
@@ -217,6 +218,20 @@ export const KIND_TEXT = {
     stopped: 'yes',
     todo: 'Check that the newest release on GitHub is one you published. If it is, publish it again; if it is not, change the password of the GitHub account.',
     link: null,
+  },
+  'vpn.refused': {
+    label: 'VPN connection refused',
+    what: 'A device with a valid VPN profile gave a wrong password or 2FA code, or its client is disabled or locked.',
+    stopped: 'yes',
+    todo: 'Nothing to do if it was you mistyping. If not, look at the client under VPN.',
+    link: 'vpn',
+  },
+  'vpn.locked': {
+    label: 'VPN locked after wrong tries',
+    what: 'Five wrong tries in 15 minutes locked an address or a VPN client for 30 minutes. Only a holder of the client\'s profile can try at all.',
+    stopped: 'yes',
+    todo: 'If it was not you, revoke the client under VPN: its device or its profile is probably in other hands.',
+    link: 'vpn',
   },
   'firewall.ban': {
     label: 'Banned by Fail2ban',

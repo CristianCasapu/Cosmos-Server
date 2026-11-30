@@ -43,7 +43,7 @@
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { storageMock, usersPatch, notificationsMock, eventsMock, notificationPagesMock, NOTIFICATION_ITEMS, edgeMock, edgeOverviewPatch, anyImageMock, protectionMock, editHintsMock } from './fork-ui-gallery-fixtures.mjs';
+import { storageMock, usersPatch, notificationsMock, eventsMock, notificationPagesMock, NOTIFICATION_ITEMS, edgeMock, edgeOverviewPatch, vpnMock, anyImageMock, protectionMock, editHintsMock } from './fork-ui-gallery-fixtures.mjs';
 
 const base = process.env.BASE || 'http://polish.test:18080';
 const out = process.env.OUT || 'gallery';
@@ -427,6 +427,17 @@ const views = [
     { id: 'unblock', open: async (page) => { await page.locator('[data-edge-unblock]').first().click(); } },
   ] },
   // (not guarded: the dashboard's icon buttons are 30 px high on a phone, as they were before the edge blocks)
+  // plan 56: the VPN page, not installed (the install form with the instance's own proposals) and installed
+  { id: 'vpn', path: '/cosmos-ui/vpn', core: true, guard: true, wait: 1200, captures: [
+    {},
+    { id: 'advanced', open: async (page) => { await page.locator('[data-vpn-advanced] .MuiAccordionSummary-root').first().click(); }, close: async () => {} },
+  ] },
+  { id: 'vpn-installed', path: '/cosmos-ui/vpn', core: true, guard: true, wait: 1200, mock: vpnMock, captures: [
+    {},
+    { id: 'add', open: async (page) => { await page.locator('[data-vpn-add]').first().click(); } },
+    { id: 'settings', open: async (page) => { await page.locator('[data-vpn-settings]').first().click(); } },
+    { id: 'revoke', open: async (page) => { await page.locator('[data-vpn-revoke]').first().click(); } },
+  ] },
   { id: 'security-edge', path: '/cosmos-ui/security', wait: 1500, mock: edgeMock, patch: [edgeOverviewPatch], captures: [
     {},
     { id: 'chip', at: '[data-edge-chip]' },

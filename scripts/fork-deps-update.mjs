@@ -220,6 +220,22 @@ const sources = {
   async nodeIndex() {
     return lookup('node-index', async () => (await fetchJson('https://nodejs.org/dist/index.json')).map((r) => ({ version: r.version, date: r.date, lts: r.lts })));
   },
+  // plan 56: the digest a tag of a public GHCR image points at (an anonymous pull token)
+  async ghcrDigest(repo, tag) {
+    return lookup(`ghcr ${repo}:${tag}`, async () => {
+      const tok = await fetchJson(`https://ghcr.io/token?scope=repository:${repo}:pull`);
+      const res = await fetch(`https://ghcr.io/v2/${repo}/manifests/${tag}`, {
+        method: 'HEAD', signal: AbortSignal.timeout(60000),
+        headers: { 'User-Agent': 'cosmos-fork-deps-update', Authorization: `Bearer ${tok.token}`,
+          Accept: 'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' },
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`ghcr.io ${repo}:${tag}: HTTP ${res.status}`);
+      const digest = res.headers.get('docker-content-digest') || '';
+      if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new Error(`ghcr.io ${repo}:${tag}: no digest in the answer`);
+      return digest;
+    });
+  },
   async imageTag(image, tag) {
     return lookup(`image ${image}:${tag}`, async () => {
       if (image === 'mcr.microsoft.com/playwright') {
@@ -545,6 +561,19 @@ async function nodeLine() {
     } });
 }
 
+// plan 56: the VPN's image, to its weekly rebuild (fork-openvpn-image.yml)
+async function vpnImage() {
+  if (!existsSync(join(ROOT, lib.VPN_IMAGE_FILE)) || held('image', lib.VPN_IMAGE)?.ceiling === '-') return;
+  const current = lib.vpnImageDigestOf(read(lib.VPN_IMAGE_FILE));
+  if (!current) return;
+  const digest = await sources.ghcrDigest(lib.VPN_IMAGE.replace(/^ghcr\.io\//, ''), 'weekly');
+  if (!digest || digest === current) return;
+  write(lib.VPN_IMAGE_FILE, lib.setVpnImageDigest(read(lib.VPN_IMAGE_FILE), digest));
+  const c = { eco: 'image', name: lib.VPN_IMAGE, from: current.replace(':', '-').slice(0, 19), to: digest.replace(':', '-').slice(0, 19), kind: 'minor', time: `${today}T00:00:00Z` };
+  report.changes.push(c);
+  commitAll('Update the VPN image to its weekly rebuild', `- ${lib.VPN_IMAGE} ${current} -> ${digest}`, [lib.trailer(c)]);
+}
+
 // what is in use now, for a major's "from"
 function currentVersion(x) {
   if (x.eco === 'go') return lib.parseGoMod(read('go.mod')).requires.find((r) => r.path === x.name)?.version;
@@ -623,7 +652,7 @@ async function main() {
   console.log(`Dependencies published before ${cutoffIso} (${cooldown} days before ${today}), on ${base}`);
 
   const steps = [['toolchain', goToolchain], ['go', goModules], ['npm', () => npmFolder('')],
-    ['npm-smoke', () => npmFolder('scripts/fork-ci-smoke')], ['actions', actions], ['node', nodeLine], ['majors', tryMajors]];
+    ['npm-smoke', () => npmFolder('scripts/fork-ci-smoke')], ['actions', actions], ['node', nodeLine], ['vpn-image', vpnImage], ['majors', tryMajors]];
   for (const [name, step] of steps) {
     if (name === 'majors' && !majorsOn) continue;
     try {

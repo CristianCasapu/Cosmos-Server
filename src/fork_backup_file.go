@@ -41,7 +41,12 @@ func createBackupFile(path string) (*os.File, error) {
 }
 
 // skipBackupEntry is the hook of RunBackup's listing: true for an entry that
-// could not be read (filepath.Walk then passes no file information).
+// could not be read (filepath.Walk then passes no file information), and for
+// a socket, a pipe or a device (plan 56: the VPN's management socket lives in
+// the folder; opening it would end the backup).
 func skipBackupEntry(info os.FileInfo, err error) bool {
-	return err != nil || info == nil
+	if err != nil || info == nil {
+		return true
+	}
+	return info.Mode()&(os.ModeSocket|os.ModeNamedPipe|os.ModeDevice|os.ModeCharDevice) != 0
 }

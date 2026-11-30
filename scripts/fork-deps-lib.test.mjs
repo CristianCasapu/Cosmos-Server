@@ -232,3 +232,20 @@ test('what an update may change: package.json and the lock file', () => {
   const bare = structuredClone(good); delete bare.packages['node_modules/a'].integrity;
   assert.match(lib.lockAllowed(JSON.stringify(bare)), /integrity/);
 });
+
+// plan 56: the VPN image's digest is the only change the update may make in src/openvpn/image.go
+test('the VPN image: only its digest may change', () => {
+  const d1 = 'sha256:' + '1'.repeat(64), d2 = 'sha256:' + 'a'.repeat(64);
+  const text = `package openvpn\n\n// comment\nconst imageRef = "ghcr.io/cristiancasapu/cosmos-openvpn@${d1}"\n`;
+  assert.equal(lib.vpnImageDigestOf(text), d1);
+  const next = lib.setVpnImageDigest(text, d2);
+  assert.equal(lib.vpnImageDigestOf(next), d2);
+  assert.equal(lib.vpnImageChangeAllowed(text, next), null);
+  assert.ok(lib.allowedPath('src/openvpn/image.go', { paths: [] }));
+  assert.ok(!lib.allowedPath('src/openvpn/config.go', { paths: [] }));
+  assert.match(lib.vpnImageChangeAllowed(text, next.replace('cosmos-openvpn@', 'evil@')), /only the image/);
+  assert.match(lib.vpnImageChangeAllowed(text, next.replace('// comment', '// other')), /only the image/);
+  assert.match(lib.vpnImageChangeAllowed(text, next + 'x\n'), /added or removed/);
+  assert.throws(() => lib.setVpnImageDigest(text, 'sha256:xyz'));
+  assert.equal(lib.vpnImageDigestOf(text + text), null);
+});
