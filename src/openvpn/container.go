@@ -33,6 +33,8 @@ var (
 	NetworkName   = "cosmos-openvpn"
 )
 
+// labelManaged marks the container and the network; the docker package
+// leaves a network with it out of the local containers' (review 5)
 const labelManaged = "cosmos-fork-openvpn"
 
 // Image is what the container runs: the fork's image by digest (image.go);
@@ -54,7 +56,7 @@ func hostConfig(s Settings) (*container.HostConfig, nat.PortSet, error) {
 	hc := &container.HostConfig{
 		PortBindings:   nat.PortMap{port: []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: strconv.Itoa(s.Port)}}},
 		CapDrop:        []string{"ALL"},
-		CapAdd:         []string{"NET_ADMIN", "NET_RAW", "SETUID", "SETGID"},
+		CapAdd:         []string{"NET_ADMIN", "SETUID", "SETGID"},
 		SecurityOpt:    []string{"no-new-privileges:true"},
 		Sysctls:        map[string]string{"net.ipv4.ip_forward": "1"},
 		ReadonlyRootfs: true,
@@ -105,6 +107,9 @@ func ensureNetwork(ctx context.Context, d Docker) error {
 // again from the state: a change of port or image needs it; other changes
 // only need Reload.
 func Recreate(ctx context.Context, d Docker) error {
+	if !ImagePublished() {
+		return errors.New("the VPN's image is not published yet: this build of Cosmos cannot install the VPN")
+	}
 	st, err := Load()
 	if err != nil {
 		return err
@@ -284,6 +289,8 @@ func genKey(ctx context.Context, d Docker, arg string, input string) (string, er
 
 // UseDocker sets the key makers to run the image through d.
 func UseDocker(d Docker) {
+	genMu.Lock()
+	defer genMu.Unlock()
 	GenServerTC2 = func() (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()

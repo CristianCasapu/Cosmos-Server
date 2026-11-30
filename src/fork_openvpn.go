@@ -16,13 +16,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/docker/docker/api/types"
+	"github.com/docker/docker/client"
 	"github.com/gorilla/mux"
 	"github.com/pquerna/otp/totp"
 
@@ -60,9 +61,9 @@ func startOpenVPN() {
 	openvpn.CheckPassword = func(user, password string) bool { return utils.CheckPassword(user, password) == nil }
 	openvpn.CheckTOTP = func(user, code string) bool {
 		u, err := utils.GetUser(user)
-		return err == nil && u.MFAKey != "" && totp.Validate(code, u.MFAKey)
+		return err == nil && u.MFAKey != "" && u.Was2FAVerified && totp.Validate(code, u.MFAKey)
 	}
-	openvpn.PushTraffic = func(id string, in, out int64) {
+	push := func(id string, in, out int64) {
 		def := func(label string) metrics.DataDef {
 			return metrics.DataDef{Period: time.Minute, Label: label, AggloType: "sum", SetOperation: "sum", Unit: "B", Object: "vpn@" + id}
 		}
@@ -72,7 +73,7 @@ func startOpenVPN() {
 		metrics.PushSetMetric("vpn.tx.all", int(out), def("VPN sent, all clients"))
 	}
 	kinds := map[string]string{"vpn.connected": utils.SecVPNConnected, "vpn.refused": utils.SecVPNRefused, "vpn.locked": utils.SecVPNLocked}
-	openvpn.Notify = func(kind string, f map[string]string) {
+	notify := func(kind string, f map[string]string) {
 		known, ok := kinds[kind]
 		if !ok {
 			return
@@ -85,7 +86,7 @@ func startOpenVPN() {
 		}
 		utils.RecordSecurityEvent(ev)
 	}
-	openvpn.Logf = func(level, msg string) {
+	logf := func(level, msg string) {
 		switch level {
 		case "warn":
 			utils.Warn(msg)
@@ -95,15 +96,27 @@ func startOpenVPN() {
 			utils.Log(msg)
 		}
 	}
+	openvpn.SetHooks(push, notify, logf)
 	go vpnService.Run(make(chan struct{}))
 }
+
+var (
+	vpnDockerMu   sync.Mutex
+	vpnDockerUsed *client.Client
+)
 
 func vpnDocker() (openvpn.Docker, error) {
 	if err := docker.Connect(); err != nil || docker.DockerClient == nil {
 		return nil, errors.New("Docker does not answer")
 	}
-	openvpn.UseDocker(docker.DockerClient)
-	return docker.DockerClient, nil
+	d := docker.DockerClient
+	vpnDockerMu.Lock()
+	if vpnDockerUsed != d {
+		openvpn.UseDocker(d)
+		vpnDockerUsed = d
+	}
+	vpnDockerMu.Unlock()
+	return d, nil
 }
 
 func vpnAnswer(w http.ResponseWriter, data any) {
@@ -262,7 +275,7 @@ func vpnPropose(current *openvpn.State) vpnProposal {
 			if u.Password == "" {
 				continue // invited, not registered: no password to check
 			}
-			p.Users = append(p.Users, vpnUser{Nickname: u.Nickname, Has2FA: u.MFAKey != ""})
+			p.Users = append(p.Users, vpnUser{Nickname: u.Nickname, Has2FA: u.MFAKey != "" && u.Was2FAVerified})
 		}
 	}
 	sort.Slice(p.Users, func(i, j int) bool { return p.Users[i].Nickname < p.Users[j].Nickname })
@@ -293,7 +306,9 @@ type vpnStatus struct {
 	Recent    []openvpn.Session
 	Locks     map[string]int64
 	Exposed   *utils.UPnPAppPort `json:",omitempty"`
-	Proposal  vpnProposal
+	// ImageReady: this build names a published image (false: install refused)
+	ImageReady bool
+	Proposal   vpnProposal
 }
 
 // vpnStatusRoute godoc
@@ -316,7 +331,7 @@ func vpnStatusRoute(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	st, err := openvpn.Load()
-	out := vpnStatus{Clients: []vpnClientView{}, Locks: vpnService.Locks()}
+	out := vpnStatus{Clients: []vpnClientView{}, Locks: vpnService.Locks(), ImageReady: openvpn.ImagePublished()}
 	if err == nil {
 		out.Installed, out.Settings = st.Installed, st.Settings
 		out.Proposal = vpnPropose(&st)
@@ -451,6 +466,10 @@ func vpnInstallRoute(w http.ResponseWriter, req *http.Request) {
 		utils.HTTPError(w, "The VPN is installed already", http.StatusConflict, "VPN004")
 		return
 	}
+	if !openvpn.ImagePublished() {
+		utils.HTTPError(w, "The VPN's image is not published yet: this build of Cosmos cannot install the VPN", http.StatusConflict, "VPN005")
+		return
+	}
 	set := r.settings()
 	if err := set.Validate(); err != nil {
 		vpnRefuse(w, err)
@@ -551,7 +570,7 @@ func vpnUninstallRoute(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.Forget == "forget" {
-		if err := os.RemoveAll(utils.CONFIGFOLDER + "openvpn"); err != nil {
+		if err := openvpn.Forget(); err != nil {
 			vpnRefuse(w, err)
 			return
 		}
@@ -698,7 +717,7 @@ func vpnClientAddRoute(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.Auth == openvpn.AuthPassword2FA {
-		if u, err := utils.GetUser(r.User); err == nil && u.MFAKey == "" {
+		if u, err := utils.GetUser(r.User); err == nil && (u.MFAKey == "" || !u.Was2FAVerified) {
 			vpnRefuse(w, errors.New(r.User+" has no 2FA set up: set it up in the user's settings first, or choose the password only"))
 			return
 		}
@@ -732,12 +751,14 @@ func vpnClientEditRoute(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if r.Auth == openvpn.AuthPassword2FA {
-		if u, err := utils.GetUser(r.User); err == nil && u.MFAKey == "" {
+		if u, err := utils.GetUser(r.User); err == nil && (u.MFAKey == "" || !u.Was2FAVerified) {
 			vpnRefuse(w, errors.New(r.User+" has no 2FA set up"))
 			return
 		}
 	}
+	signInChanged := false
 	c, err := openvpn.EditClient(r.ID, func(c *openvpn.Client) error {
+		signInChanged = c.Auth != r.Auth || c.User != r.User
 		c.Name, c.User, c.Auth, c.Traffic, c.Disabled = strings.TrimSpace(r.Name), r.User, r.Auth, r.Traffic, r.Disabled
 		return nil
 	}, vpnUserExists)
@@ -746,7 +767,22 @@ func vpnClientEditRoute(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	warnings := vpnFirewall()
-	if c.Disabled {
+	if signInChanged {
+		// review 3: the session tokens OpenVPN gave under the old way of
+		// signing in would let a device back in for hours without it. A
+		// restart gives the server a new token secret: every token of every
+		// device ends, and each signs in again (the others with their
+		// password and code, as usual after a restart).
+		if d, err := vpnDocker(); err != nil {
+			warnings = append(warnings, err.Error())
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			if err := openvpn.Reload(ctx, d); err != nil {
+				warnings = append(warnings, err.Error())
+			}
+			cancel()
+		}
+	} else if c.Disabled {
 		if err := vpnService.Disconnect(c.ID); err != nil {
 			warnings = append(warnings, err.Error())
 		}

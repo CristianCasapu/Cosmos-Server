@@ -49,6 +49,10 @@ type Mgmt struct {
 	handler Handler
 	closed  chan struct{}
 	once    sync.Once
+	// ESTABLISHED and DISCONNECT go to the handler in the order OpenVPN
+	// told them (review 4: a fast disconnect overtook its establishment);
+	// CONNECT and REAUTH each run beside it (a password check takes a second)
+	ordered chan ClientEvent
 }
 
 // Dial connects and starts reading. bytecountSeconds 0 leaves it off.
@@ -61,8 +65,18 @@ func Dial(socket string, h Handler, bytecountSeconds int) (*Mgmt, error) {
 }
 
 func newMgmt(c net.Conn, h Handler, bytecountSeconds int) (*Mgmt, error) {
-	m := &Mgmt{conn: c, handler: h, closed: make(chan struct{})}
+	m := &Mgmt{conn: c, handler: h, closed: make(chan struct{}), ordered: make(chan ClientEvent, 256)}
 	go m.read()
+	go func() {
+		for {
+			select {
+			case ev := <-m.ordered:
+				m.handler.ClientEvent(m, ev)
+			case <-m.closed:
+				return
+			}
+		}
+	}()
 	if bytecountSeconds > 0 {
 		if _, err := m.command("bytecount "+strconv.Itoa(bytecountSeconds), false); err != nil {
 			m.Close()
@@ -139,7 +153,15 @@ func (m *Mgmt) notification(line string, ev *ClientEvent) *ClientEvent {
 		kv := strings.TrimPrefix(line, ">CLIENT:ENV,")
 		if kv == "END" {
 			done := *ev
-			go m.handler.ClientEvent(m, done)
+			switch done.Kind {
+			case "CONNECT", "REAUTH", "CR_RESPONSE":
+				go m.handler.ClientEvent(m, done)
+			default:
+				select {
+				case m.ordered <- done:
+				case <-m.closed:
+				}
+			}
 			return nil
 		}
 		if i := strings.IndexByte(kv, '='); i > 0 {
@@ -259,6 +281,19 @@ func (m *Mgmt) Kill(cid string) error {
 		return errors.New("invalid client reference")
 	}
 	_, err := m.command("client-kill "+cid, false)
+	return err
+}
+
+// KillName ends every connection of a certificate (review 4: by name, so a
+// session Cosmos does not know of is ended too). No connection is no error.
+func (m *Mgmt) KillName(commonName string) error {
+	if !validCommonName(commonName) {
+		return errors.New("invalid client reference")
+	}
+	_, err := m.command("kill "+commonName, false)
+	if err != nil && strings.Contains(err.Error(), "not found") {
+		return nil
+	}
 	return err
 }
 

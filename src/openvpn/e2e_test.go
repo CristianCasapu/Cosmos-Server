@@ -178,10 +178,10 @@ func TestEndToEnd(t *testing.T) {
 
 	var tmu sync.Mutex
 	traffic := map[string]int64{}
-	PushTraffic = func(id string, in, out int64) { tmu.Lock(); traffic[id] += in + out; tmu.Unlock() }
 	var nmu sync.Mutex
 	notes := []string{}
-	Notify = func(kind string, f map[string]string) { nmu.Lock(); notes = append(notes, kind); nmu.Unlock() }
+	SetHooks(func(id string, in, out int64) { tmu.Lock(); traffic[id] += in + out; tmu.Unlock() },
+		func(kind string, f map[string]string) { nmu.Lock(); notes = append(notes, kind); nmu.Unlock() }, nil)
 
 	if err := Recreate(ctx, d); err != nil {
 		t.Fatal(err)
@@ -355,7 +355,7 @@ func TestEndToEnd(t *testing.T) {
 	})
 	t.Run("container hardening", func(t *testing.T) {
 		info, _ := d.ContainerInspect(ctx, ContainerName)
-		if info.HostConfig.Privileged || !info.HostConfig.ReadonlyRootfs || len(info.HostConfig.CapAdd) != 4 {
+		if info.HostConfig.Privileged || !info.HostConfig.ReadonlyRootfs || len(info.HostConfig.CapAdd) != 3 {
 			t.Fatalf("container: privileged %v, read-only %v, caps %v", info.HostConfig.Privileged, info.HostConfig.ReadonlyRootfs, info.HostConfig.CapAdd)
 		}
 		_, out := e.exec(ContainerName, "ps", "-o", "user,args")

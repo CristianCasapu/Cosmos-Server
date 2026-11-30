@@ -20,6 +20,9 @@ import (
 
 func TestOpenVPNRoutesAreRegisteredAndProtected(t *testing.T) {
 	openvpn.SetBaseDir(filepath.Join(t.TempDir(), "openvpn"))
+	prevImage := openvpn.Image
+	openvpn.Image = "ghcr.io/cristiancasapu/cosmos-openvpn@sha256:" + strings.Repeat("ab", 32)
+	t.Cleanup(func() { openvpn.Image = prevImage })
 	router := mux.NewRouter()
 	api := router.PathPrefix("/cosmos").Subrouter()
 	registerOpenVPNRoutes(api)

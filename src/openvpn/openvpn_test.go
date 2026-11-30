@@ -19,13 +19,15 @@ func testSettings() Settings {
 func fakeTC2(t *testing.T) {
 	t.Helper()
 	ps, pc := GenServerTC2, GenClientTC2
+	genMu.Lock()
+	defer genMu.Unlock()
 	GenServerTC2 = func() (string, error) {
 		return "-----BEGIN OpenVPN tls-crypt-v2 server key-----\nAAAA\n-----END OpenVPN tls-crypt-v2 server key-----\n", nil
 	}
 	GenClientTC2 = func(string) (string, error) {
 		return "-----BEGIN OpenVPN tls-crypt-v2 client key-----\nBBBB\n-----END OpenVPN tls-crypt-v2 client key-----\n", nil
 	}
-	t.Cleanup(func() { GenServerTC2, GenClientTC2 = ps, pc })
+	t.Cleanup(func() { genMu.Lock(); GenServerTC2, GenClientTC2 = ps, pc; genMu.Unlock() })
 }
 
 func parseCert(t *testing.T, p string) *x509.Certificate {
@@ -287,5 +289,54 @@ func TestLifecycleFilesAndModes(t *testing.T) {
 	s2.Subnet = "10.20.0.0/24"
 	if _, err := Configure(s2); err == nil {
 		t.Fatal("the tunnel's network moved under existing clients")
+	}
+}
+
+// review 1: a change whose files cannot be written is not kept, and the
+// state stays usable (a revocation still goes through)
+func TestABadClientIsRefusedAndTheStateStaysUsable(t *testing.T) {
+	SetBaseDir(filepath.Join(t.TempDir(), "openvpn"))
+	fakeTC2(t)
+	if _, err := Configure(testSettings()); err != nil {
+		t.Fatal(err)
+	}
+	users := func(u string) bool { return u == "admin" }
+	good, err := AddClient(NewClient{Name: "Phone", User: "admin", Auth: AuthPassword, Traffic: TrafficHome}, users)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []NewClient{
+		{Name: "X", Auth: AuthCert, Traffic: "x"},
+		{Name: "Y", User: "admin", Auth: "sms", Traffic: TrafficHome},
+	} {
+		if _, err := AddClient(bad, users); err == nil {
+			t.Fatalf("%+v accepted", bad)
+		}
+	}
+	if _, err := EditClient(good.ID, func(c *Client) error { c.Traffic = "x"; return nil }, users); err == nil {
+		t.Fatal("an edit to an unknown traffic mode accepted")
+	}
+	st, _ := Load()
+	if len(st.Clients) != 1 || st.Clients[0].Traffic != TrafficHome {
+		t.Fatalf("the refused changes were kept: %+v", st.Clients)
+	}
+	if _, err := Revoke(good.ID); err != nil {
+		t.Fatal("revocation blocked:", err)
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "server", "ccd", good.ID)); !os.IsNotExist(err) {
+		t.Fatal("the revoked client's file stays")
+	}
+}
+
+func TestThePlaceholderImageIsNotInstalled(t *testing.T) {
+	prev := Image
+	t.Cleanup(func() { Image = prev })
+	Image = imageRef
+	if strings.HasSuffix(imageRef, strings.Repeat("0", 64)) && ImagePublished() {
+		t.Fatal("the placeholder counts as published")
+	}
+	Image = "ghcr.io/cristiancasapu/cosmos-openvpn@sha256:" + strings.Repeat("ab", 32)
+	if !ImagePublished() {
+		t.Fatal("a real digest does not count")
 	}
 }

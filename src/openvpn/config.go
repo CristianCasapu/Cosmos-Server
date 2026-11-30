@@ -242,6 +242,8 @@ func FirewallRules(s Settings, clients []Client) (string, error) {
 	sort.Slice(active, func(i, j int) bool { return active[i].Address < active[j].Address })
 	b := &strings.Builder{}
 	w := func(f string, a ...any) { fmt.Fprintf(b, f+"\n", a...) }
+	// the nat table is replaced whole, Docker's embedded-DNS rules with it:
+	// nothing in the container resolves names (OpenVPN listens, never looks up)
 	w("*nat")
 	w(":PREROUTING ACCEPT [0:0]")
 	w(":INPUT ACCEPT [0:0]")

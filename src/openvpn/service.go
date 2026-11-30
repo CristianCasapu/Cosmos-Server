@@ -16,26 +16,49 @@ import (
 	"time"
 )
 
-// Hooks, set by Init. Nil hooks do nothing.
+// Hooks, set once by SetHooks (src/fork_openvpn.go; the tests). Nil hooks do nothing.
+//
+//	push:   the bytes of the last interval of a client (in = from the client, out = to it)
+//	notify: tells the security record (kind is one of the vpn.* kinds)
+//	log:    a line, level "info", "warn" or "error"
 var (
-	// PushTraffic is told the bytes of the last interval of a client
-	// (in = from the client, out = to the client).
-	PushTraffic func(clientID string, in, out int64)
-	// Notify tells the administrators: kind is one of the vpn.* kinds.
-	Notify func(kind string, fields map[string]string)
-	// Logf logs a line (level "info", "warn" or "error").
-	Logf func(level, msg string)
+	hookMu     sync.RWMutex
+	pushHook   func(clientID string, in, out int64)
+	notifyHook func(kind string, fields map[string]string)
+	logHook    func(level, msg string)
 )
 
+// SetHooks sets the three hooks.
+func SetHooks(push func(string, int64, int64), notify func(string, map[string]string), log func(string, string)) {
+	hookMu.Lock()
+	pushHook, notifyHook, logHook = push, notify, log
+	hookMu.Unlock()
+}
+
 func logf(level, msg string) {
-	if Logf != nil {
-		Logf(level, msg)
+	hookMu.RLock()
+	h := logHook
+	hookMu.RUnlock()
+	if h != nil {
+		h(level, msg)
 	}
 }
 
 func notify(kind string, fields map[string]string) {
-	if Notify != nil {
-		Notify(kind, fields)
+	hookMu.RLock()
+	h := notifyHook
+	hookMu.RUnlock()
+	if h != nil {
+		h(kind, fields)
+	}
+}
+
+func pushTraffic(id string, in, out int64) {
+	hookMu.RLock()
+	h := pushHook
+	hookMu.RUnlock()
+	if h != nil {
+		h(id, in, out)
 	}
 }
 
@@ -229,8 +252,8 @@ func (s *Service) pushDeltaLocked(ses *Session, in, out int64) {
 		dout = 0
 	}
 	ses.BytesIn, ses.BytesOut = in, out
-	if (din > 0 || dout > 0) && PushTraffic != nil {
-		PushTraffic(ses.ClientID, din, dout)
+	if din > 0 || dout > 0 {
+		pushTraffic(ses.ClientID, din, dout)
 	}
 }
 
@@ -258,29 +281,15 @@ func (s *Service) Sessions() (open []Session, ended []Session) {
 }
 
 // Disconnect ends every open connection of a client (after a revocation,
-// a disable, or the panel's button).
+// a disable, a change of how it signs in, or the panel's button).
 func (s *Service) Disconnect(clientID string) error {
 	s.mu.Lock()
 	m := s.mgmt
-	cids := []string{}
-	for cid, ses := range s.open {
-		if ses.ClientID == clientID {
-			cids = append(cids, cid)
-		}
-	}
 	s.mu.Unlock()
-	if len(cids) == 0 {
-		return nil
-	}
 	if m == nil {
-		return errors.New("the VPN server is not reachable")
+		return errors.New("the VPN server is not reachable: its connections end when it starts again")
 	}
-	for _, cid := range cids {
-		if err := m.Kill(cid); err != nil {
-			return err
-		}
-	}
-	return nil
+	return m.KillName(clientID)
 }
 
 // Locks lists what is locked now ("ip:<address>" or "client:<id>" → until).

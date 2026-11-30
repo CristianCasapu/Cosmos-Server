@@ -10,7 +10,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net/netip"
+	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,7 +25,14 @@ var now = time.Now
 var (
 	GenServerTC2 func() (string, error)
 	GenClientTC2 func(serverKey string) (string, error)
+	genMu        sync.RWMutex
 )
+
+func generators() (func() (string, error), func(string) (string, error)) {
+	genMu.RLock()
+	defer genMu.RUnlock()
+	return GenServerTC2, GenClientTC2
+}
 
 func checkTC2(key, kind string) error {
 	if !strings.HasPrefix(key, "-----BEGIN OpenVPN tls-crypt-v2 "+kind+" key-----") ||
@@ -39,10 +49,11 @@ func Configure(set Settings) (State, error) {
 	}
 	var tc2 string
 	if s, err := Load(); errors.Is(err, errNoState) || (err == nil && s.Keys.TC2Server == "") {
-		if GenServerTC2 == nil {
+		genServer, _ := generators()
+		if genServer == nil {
 			return State{}, errors.New("cannot make the server's tls-crypt-v2 key")
 		}
-		k, err := GenServerTC2()
+		k, err := genServer()
 		if err != nil {
 			return State{}, err
 		}
@@ -124,10 +135,11 @@ func AddClient(req NewClient, userExists func(string) bool) (Client, error) {
 	if err != nil {
 		return Client{}, err
 	}
-	if GenClientTC2 == nil {
+	_, genClient := generators()
+	if genClient == nil {
 		return Client{}, errors.New("cannot make the client's tls-crypt-v2 key")
 	}
-	tc2, err := GenClientTC2(cur.Keys.TC2Server)
+	tc2, err := genClient(cur.Keys.TC2Server)
 	if err != nil {
 		return Client{}, err
 	}
@@ -147,6 +159,9 @@ func AddClient(req NewClient, userExists func(string) bool) (Client, error) {
 		}
 		c := Client{ID: newClientID(req.Name), Name: req.Name, User: req.User, Auth: req.Auth,
 			Traffic: req.Traffic, Address: addr, Created: now().Unix()}
+		if err := c.validate(netip.MustParsePrefix(s.Settings.Subnet)); err != nil {
+			return err
+		}
 		kp, serial, err := Issue(s.Keys.CA, c.ID, false, now())
 		if err != nil {
 			return err
@@ -193,6 +208,9 @@ func EditClient(id string, change func(*Client) error, userExists func(string) b
 				return errors.New("choose the Cosmos user whose password this device uses")
 			}
 			next.ID, next.Address, next.Serial, next.Created = c.ID, c.Address, c.Serial, c.Created
+			if err := next.validate(netip.MustParsePrefix(s.Settings.Subnet)); err != nil {
+				return err
+			}
 			*c = next
 			out = next
 			return nil
@@ -241,4 +259,15 @@ func ProfileFor(id string) (string, Client, error) {
 	}
 	p, err := Profile(s.Settings, c, ProfileKeys{CA: s.Keys.CA.Cert, Cert: kp.Cert, Key: kp.Key, TLSCryptV2: tc2})
 	return p, c, err
+}
+
+// Forget deletes the VPN's folder (keys, clients, files) under the state's
+// lock, not beside a change in progress.
+func Forget() error {
+	stMu.Lock()
+	defer stMu.Unlock()
+	if baseDir == "" {
+		return errors.New("the VPN's folder is not set")
+	}
+	return os.RemoveAll(baseDir)
 }

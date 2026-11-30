@@ -141,10 +141,16 @@ func Update(change func(*State) error) (State, error) {
 	if err := change(&s); err != nil {
 		return State{}, err
 	}
+	// the files are made (and every value in them checked) before anything
+	// is saved: a change that cannot be written is not kept (review 1)
+	files, err := renderServerFiles(s)
+	if err != nil {
+		return State{}, err
+	}
 	if err := saveLocked(s); err != nil {
 		return State{}, err
 	}
-	if err := writeServerFilesLocked(s); err != nil {
+	if err := writeServerFilesLocked(files); err != nil {
 		return State{}, err
 	}
 	return s, nil
@@ -161,12 +167,64 @@ func revokedSerials(s State) []string {
 	return out
 }
 
-// writeServerFilesLocked writes server/ from the state. Client files of
-// clients that are gone, revoked or disabled are removed (ccd-exclusive
-// then refuses them even before the CRL is read).
-func writeServerFilesLocked(s State) error {
+type serverFile struct {
+	name string
+	data string
+	mode os.FileMode
+}
+
+// serverFiles is what server/ must hold; nil before the keys exist.
+type serverFiles struct {
+	files []serverFile
+	ccd   map[string]string
+}
+
+// renderServerFiles makes server/'s content from the state, checking every
+// value that goes into it.
+func renderServerFiles(s State) (*serverFiles, error) {
 	if s.Keys.CA.Cert == "" {
-		return nil // not set up yet
+		return nil, nil // not set up yet
+	}
+	conf, err := ServerConf(s.Settings)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := FirewallRules(s.Settings, s.Clients)
+	if err != nil {
+		return nil, err
+	}
+	crl, err := CRL(s.Keys.CA, revokedSerials(s), now())
+	if err != nil {
+		return nil, err
+	}
+	out := &serverFiles{ccd: map[string]string{}, files: []serverFile{
+		{"server.conf", conf, 0o644},
+		{"ca.crt", s.Keys.CA.Cert, 0o644},
+		{"server.crt", s.Keys.Server.Cert, 0o644},
+		{"server.key", s.Keys.Server.Key, 0o600},
+		{"tc2-server.key", s.Keys.TC2Server, 0o600},
+		{"crl.pem", crl, 0o644},
+		{"firewall.rules", rules, 0o644},
+	}}
+	for _, c := range s.Clients {
+		if c.Revoked != 0 || c.Disabled {
+			continue
+		}
+		text, err := CCD(s.Settings, c)
+		if err != nil {
+			return nil, err
+		}
+		out.ccd[c.ID] = text
+	}
+	return out, nil
+}
+
+// writeServerFilesLocked writes server/. Client files of clients that are
+// gone, revoked or disabled are removed (ccd-exclusive then refuses them
+// even before the CRL is read).
+func writeServerFilesLocked(sf *serverFiles) error {
+	if sf == nil {
+		return nil
 	}
 	dir := serverDir()
 	ccd := filepath.Join(dir, "ccd")
@@ -181,47 +239,15 @@ func writeServerFilesLocked(s State) error {
 	if err := os.MkdirAll(mgmtDir(), 0o700); err != nil {
 		return err
 	}
-	conf, err := ServerConf(s.Settings)
-	if err != nil {
-		return err
-	}
-	rules, err := FirewallRules(s.Settings, s.Clients)
-	if err != nil {
-		return err
-	}
-	crl, err := CRL(s.Keys.CA, revokedSerials(s), now())
-	if err != nil {
-		return err
-	}
-	files := []struct {
-		name string
-		data string
-		mode os.FileMode
-	}{
-		{"server.conf", conf, 0o644},
-		{"ca.crt", s.Keys.CA.Cert, 0o644},
-		{"server.crt", s.Keys.Server.Cert, 0o644},
-		{"server.key", s.Keys.Server.Key, 0o600},
-		{"tc2-server.key", s.Keys.TC2Server, 0o600},
-		{"crl.pem", crl, 0o644},
-		{"firewall.rules", rules, 0o644},
-	}
-	for _, f := range files {
+	for _, f := range sf.files {
 		if err := writeAtomic(filepath.Join(dir, f.name), []byte(f.data), f.mode); err != nil {
 			return err
 		}
 	}
 	wanted := map[string]bool{}
-	for _, c := range s.Clients {
-		if c.Revoked != 0 || c.Disabled {
-			continue
-		}
-		text, err := CCD(s.Settings, c)
-		if err != nil {
-			return err
-		}
-		wanted[c.ID] = true
-		if err := writeAtomic(filepath.Join(ccd, c.ID), []byte(text), 0o644); err != nil {
+	for id, text := range sf.ccd {
+		wanted[id] = true
+		if err := writeAtomic(filepath.Join(ccd, id), []byte(text), 0o644); err != nil {
 			return err
 		}
 	}

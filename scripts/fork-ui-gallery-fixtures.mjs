@@ -608,6 +608,7 @@ const VPN_SETTINGS = { Port: 41873, Hostname: 'vpn.example.org', Subnet: '10.8.0
 const vpnClient = (id, name, user, auth, traffic, address, extra = {}) => ({ ID: id, Name: name, User: user, Auth: auth, Traffic: traffic, Address: address, Serial: 'a1', Created: VPN_NOW - 86400 * 9, ...extra });
 export const VPN_STATUS = {
   Installed: true,
+  ImageReady: true,
   Settings: VPN_SETTINGS,
   Container: { Exists: true, Running: true, Status: 'running', Started: '2026-11-30T08:00:00Z', Image: 'ghcr.io/cristiancasapu/cosmos-openvpn@sha256:3f1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e' },
   Managed: true,

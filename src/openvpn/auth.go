@@ -168,8 +168,14 @@ func (s *Service) decide(ev ClientEvent, st State, t time.Time) Decision {
 	user := ev.Env["username"]
 	// a session token OpenVPN made and checked itself (auth-gen-token):
 	// a reconnection or a renegotiation inside the token's life
-	if ev.Env["session_state"] == "Authenticated" && user == c.User {
-		return Decision{Allow: true}
+	switch ev.Env["session_state"] {
+	case "Authenticated", "AuthenticatedEmptyUser":
+		if user == c.User {
+			return Decision{Allow: true}
+		}
+	case "Expired":
+		// the device's own token ran out: it asks again, not a wrong try (review 3)
+		return Decision{Reason: "session token expired: the device signs in again"}
 	}
 	fail := func(reason string) Decision {
 		d := Decision{Reason: reason}

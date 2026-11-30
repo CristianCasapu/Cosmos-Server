@@ -29,6 +29,8 @@ import {
 } from '../../utils/vpn';
 
 const POLL_EVERY = 5000;
+// the buttons of a row: 44 px high on a phone (a finger), small on a desktop
+const ROW_BUTTON = { minHeight: { xs: 44, md: 'auto' } };
 
 const STATES = {
   loading: { color: 'default', label: ['vpn.state.loading', 'Reading…'] },
@@ -59,8 +61,8 @@ const SettingsFields = ({ form, setForm, proposal, problems, tr, t, lockedSubnet
       label={tr(label)}
       value={form[name]}
       onChange={(e) => setForm({ ...form, [name]: e.target.value })}
-      error={!!problems[name]}
-      helperText={problems[name] ? tr(problems[name]) : (sources[key] ? t('vpn.form.proposed', 'Proposed: {{source}}', { source: sources[key] }) : tr(help))}
+      error={!!problems[name] && String(form[name]).trim() !== ''}
+      helperText={problems[name] && String(form[name]).trim() !== '' ? tr(problems[name]) : (sources[key] ? t('vpn.form.proposed', 'Proposed: {{source}}', { source: sources[key] }) : tr(help))}
       {...extra}
     />
   );
@@ -160,8 +162,8 @@ const ClientDialog = ({ open, onClose, onSaved, client, users, tr, t }) => {
         </FormControl>
         {client && <FormControlLabel control={<Checkbox checked={form.Disabled} onChange={(e) => setForm({ ...form, Disabled: e.target.checked })} />}
           label={t('vpn.client.disabled', 'Disabled: refused until enabled again (the profile stays valid)')} />}
-        {client && client.Auth !== form.Auth && <Alert severity="info">
-          {t('vpn.client.authChanged', 'A different way to sign in needs the new profile on the device: download it after saving.')}
+        {client && (client.Auth !== form.Auth || (client.User || '') !== form.User) && <Alert severity="info">
+          {t('vpn.client.authChanged', 'A different way to sign in needs the new profile on the device: download it after saving. Saving restarts the VPN server: every device reconnects and signs in again.')}
         </Alert>}
         {error && <Alert severity="error">{error}</Alert>}
       </Stack>
@@ -294,9 +296,12 @@ const VpnPage = () => {
         <Alert severity="info">
           {t('vpn.install.protection', 'Protection: without a device\'s own key, the server does not answer at all, so a scan of the port sees nothing; five wrong passwords or 2FA codes lock the address and the device for 30 minutes and are reported under Security.')}
         </Alert>
+        {!status.ImageReady && <Alert severity="warning">
+          {t('vpn.install.noImage', 'This build of Cosmos does not name a published VPN image yet: the install is possible from the next update.')}
+        </Alert>}
         <Box>
           <PermissionGuard permission={PERM_ADMIN}>
-            <Button variant="contained" loading={busy === 'install'} disabled={Object.keys(problems).length > 0 || !!busy}
+            <Button variant="contained" loading={busy === 'install'} disabled={Object.keys(problems).length > 0 || !!busy || !status.ImageReady}
               onClick={() => run('install', () => API.vpn.install(settingsOf(form)))}>
               {t('vpn.install.button', 'Install')}
             </Button>
@@ -313,7 +318,7 @@ const VpnPage = () => {
               <Typography><strong>{t('vpn.server.address', 'Address')}:</strong> <span style={{ overflowWrap: 'anywhere' }}>{status.Settings.Hostname}</span>, UDP {status.Settings.Port}</Typography>
               <Typography><strong>{t('vpn.server.tunnel', 'Tunnel network')}:</strong> {status.Settings.Subnet}</Typography>
               <Typography><strong>{t('vpn.server.home', 'Home networks')}:</strong> {(status.Settings.Home || []).join(', ') || '—'}</Typography>
-              <Typography><strong>{t('vpn.server.image', 'Image')}:</strong> <span style={{ overflowWrap: 'anywhere', fontSize: '0.85em' }}>{status.Container.Image || '—'}</span></Typography>
+              <Typography><strong>{t('vpn.server.image', 'Image')}:</strong> <span style={{ overflowWrap: 'anywhere' }}>{status.Container.Image || '—'}</span></Typography>
             </Stack>
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
@@ -403,21 +408,21 @@ const VpnPage = () => {
               field: (c) => c.Revoked ? null : <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end', flexWrap: 'wrap', gap: 0.5 }}>
                 <PermissionGuard permission={PERM_ADMIN}>
                   <Tooltip title={t('vpn.clients.download.tip', 'The profile holds the device\'s keys: send it only to the device, never by e-mail or chat.')}>
-                    <Button size="small" variant="outlined" startIcon={<CloudDownloadOutlined />} loading={busy === 'profile-' + c.ID} onClick={() => download(c)}>
+                    <Button size="small" sx={ROW_BUTTON} variant="outlined" startIcon={<CloudDownloadOutlined />} loading={busy === 'profile-' + c.ID} onClick={() => download(c)}>
                       {t('vpn.clients.download', 'Profile')}
                     </Button>
                   </Tooltip>
                 </PermissionGuard>
                 <PermissionGuard permission={PERM_ADMIN}>
-                  <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setClientDialog({ client: c })}>{t('vpn.clients.edit', 'Change')}</Button>
+                  <Button size="small" sx={ROW_BUTTON} variant="outlined" startIcon={<EditOutlined />} onClick={() => setClientDialog({ client: c })}>{t('vpn.clients.edit', 'Change')}</Button>
                 </PermissionGuard>
                 {c.Connected && <PermissionGuard permission={PERM_ADMIN}>
-                  <Button size="small" variant="outlined" startIcon={<DisconnectOutlined />} onClick={() => run('kill', () => API.vpn.disconnectClient(c.ID))}>
+                  <Button size="small" sx={ROW_BUTTON} variant="outlined" startIcon={<DisconnectOutlined />} onClick={() => run('kill', () => API.vpn.disconnectClient(c.ID))}>
                     {t('vpn.clients.disconnect', 'Disconnect')}
                   </Button>
                 </PermissionGuard>}
                 <PermissionGuard permission={PERM_ADMIN}>
-                  <Button data-vpn-revoke size="small" variant="outlined" color="error" startIcon={<StopOutlined />} onClick={() => setConfirm(c)}>{t('vpn.clients.revoke', 'Revoke')}</Button>
+                  <Button data-vpn-revoke size="small" sx={ROW_BUTTON} variant="outlined" color="error" startIcon={<StopOutlined />} onClick={() => setConfirm(c)}>{t('vpn.clients.revoke', 'Revoke')}</Button>
                 </PermissionGuard>
               </Stack>,
             },

@@ -176,8 +176,13 @@ func TestDecisions(t *testing.T) {
 		t.Error("a valid session token refused")
 	}
 	tok.Env["session_state"] = "Expired"
-	if s.decide(tok, st, at).Allow {
-		t.Error("an expired session token let in")
+	for i := 0; i < lockTries+1; i++ {
+		if s.decide(tok, st, at).Allow {
+			t.Error("an expired session token let in")
+		}
+	}
+	if s.locks.locked("ip:198.51.100.6", at) {
+		t.Error("expired tokens counted as wrong tries")
 	}
 	// lockout per address: 5 failures lock it, even the right password then
 	ip := "203.0.113.9"
@@ -223,19 +228,18 @@ func TestServiceOverManagement(t *testing.T) {
 	s, cert, pw, _ := setupService(t)
 	pushed := map[string][2]int64{}
 	var pmu sync.Mutex
-	PushTraffic = func(id string, in, out int64) {
+	notes := make(chan string, 10)
+	SetHooks(func(id string, in, out int64) {
 		pmu.Lock()
 		p := pushed[id]
 		pushed[id] = [2]int64{p[0] + in, p[1] + out}
 		pmu.Unlock()
-	}
-	notes := make(chan string, 10)
-	Notify = func(kind string, f map[string]string) {
+	}, func(kind string, f map[string]string) {
 		if kind == "vpn.locked" {
 			notes <- kind
 		}
-	}
-	t.Cleanup(func() { PushTraffic, Notify = nil, nil })
+	}, nil)
+	t.Cleanup(func() { SetHooks(nil, nil, nil) })
 	m, f := startFake(t, s)
 	s.mu.Lock()
 	s.mgmt = m
@@ -258,7 +262,7 @@ func TestServiceOverManagement(t *testing.T) {
 	if err := s.Disconnect(cert.ID); err != nil {
 		t.Fatal(err)
 	}
-	if l := f.next(); l != "client-kill 1" {
+	if l := f.next(); l != "kill "+cert.ID {
 		t.Fatalf("got %q", l)
 	}
 	f.event("DISCONNECT", "1", "", map[string]string{"common_name": cert.ID, "bytes_received": "2000", "bytes_sent": "9500"})
