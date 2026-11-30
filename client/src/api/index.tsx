@@ -22,6 +22,7 @@ import createCIAPI from './ci';
 import createShieldAPI from './shield';
 import createStateAPI from './state';
 import createSecurityAPI from './security'; // Fork addition: security dashboard
+import createVpnAPI from './vpn'; // Fork addition (plan 56): the VPN
 import createNotificationsAPI from './notifications'; // Fork addition: the notifications page
 import createReachWatchAPI from './reachWatch'; // Fork addition: the watch of the reachability from the internet
 import createSignInAPI from './signIn'; // Fork addition (plan 45): the sign-in details of apps
@@ -87,6 +88,7 @@ export function createClient({ baseUrl, token }) {
     shield: createShieldAPI(apiFetch),
     state: createStateAPI(apiFetch),
     security: createSecurityAPI(apiFetch), // Fork addition: security dashboard
+    vpn: createVpnAPI(apiFetch), // Fork addition (plan 56)
     notifications: createNotificationsAPI(apiFetch), // Fork addition: the notifications page
     reachWatch: createReachWatchAPI(apiFetch), // Fork addition: the watch of the reachability from the internet
     signIn: createSignInAPI(apiFetch), // Fork addition (plan 45)
@@ -463,6 +465,7 @@ let ci = createCIAPI(defaultFetch);
 let shield = createShieldAPI(defaultFetch);
 let state = createStateAPI(defaultFetch);
 let security = createSecurityAPI(defaultFetch); // Fork addition: security dashboard
+let vpn = createVpnAPI(defaultFetch); // Fork addition (plan 56): the VPN
 let notifications = createNotificationsAPI(defaultFetch); // Fork addition: the notifications page
 let reachWatch = createReachWatchAPI(defaultFetch); // Fork addition: the watch of the reachability from the internet
 let signIn = createSignInAPI(defaultFetch); // Fork addition (plan 45): the sign-in details of apps
@@ -533,6 +536,7 @@ export {
   shield,
   state,
   security, // Fork addition: security dashboard
+  vpn, // Fork addition (plan 56): the VPN
   notifications, // Fork addition: the notifications page
   reachWatch, // Fork addition: the watch of the reachability from the internet
   signIn, // Fork addition (plan 45): the sign-in details of apps
