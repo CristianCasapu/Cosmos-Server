@@ -19,8 +19,8 @@ type Group struct {
 const GroupOther = "other"
 
 var groups = []Group{
-	{"login", []string{utils.SecLoginFailed, utils.SecMFAFailed, utils.SecSudoFailed, utils.SecRegisterFailed, utils.SecTokenInvalid, utils.SecSessionForged, utils.SecTurnstileMissing, utils.SecTurnstileFailed}},
-	{"lockout", []string{utils.SecMFALocked, utils.SecShieldStrike, utils.SecShieldRateLimited}},
+	{"login", []string{utils.SecLoginFailed, utils.SecMFAFailed, utils.SecSudoFailed, utils.SecRegisterFailed, utils.SecTokenInvalid, utils.SecSessionForged, utils.SecTurnstileMissing, utils.SecTurnstileFailed, utils.SecVPNRefused}},
+	{"lockout", []string{utils.SecMFALocked, utils.SecVPNLocked, utils.SecShieldStrike, utils.SecShieldRateLimited}},
 	{"ban", []string{utils.SecShieldBanTemp, utils.SecShieldBanPerm, utils.SecFail2banBan, utils.SecEdgeBlocked}},
 	{"scan", []string{utils.SecScanProbe, utils.SecShieldHostname, utils.SecShieldBot, utils.SecShieldGeo}},
 	{"access", []string{utils.SecAccessDenied, utils.SecAccessGrantDenied, utils.SecAccessIPDenied, utils.SecAccessLocalDenied, utils.SecAccessOriginDenied, utils.SecAccessForeignDenied, utils.SecTokenIPDenied}},

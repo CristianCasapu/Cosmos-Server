@@ -48,9 +48,6 @@ type Settings struct {
 	DNS  []string
 	// UPnP: ask the router for the port (on by default).
 	UPnP bool
-	// NotifyConnect: a notification at each connection (off by default;
-	// failures and lockouts always notify).
-	NotifyConnect bool `json:",omitempty"`
 }
 
 // Client is one device (a certificate).

@@ -173,6 +173,31 @@ func Reload(ctx context.Context, d Docker) error {
 	return d.ContainerRestart(ctx, ContainerName, container.StopOptions{Timeout: &timeout})
 }
 
+// ApplyFirewall makes the running container load firewall.rules again
+// (after a client was added, changed, disabled or revoked): the open
+// connections stay.
+func ApplyFirewall(ctx context.Context, d Docker) error {
+	id, err := d.ContainerExecCreate(ctx, ContainerName, types.ExecConfig{Cmd: []string{"/usr/local/bin/cosmos-openvpn", "--firewall"}, AttachStdout: true, AttachStderr: true})
+	if err != nil {
+		return err
+	}
+	att, err := d.ContainerExecAttach(ctx, id.ID, types.ExecStartCheck{})
+	if err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	stdcopy.StdCopy(&out, &out, io.LimitReader(att.Reader, 64<<10))
+	att.Close()
+	ins, err := d.ContainerExecInspect(ctx, id.ID)
+	if err != nil {
+		return err
+	}
+	if ins.ExitCode != 0 {
+		return fmt.Errorf("the VPN's firewall rules were not applied: %s", strings.TrimSpace(out.String()))
+	}
+	return nil
+}
+
 // ContainerState is what the panel shows of the container.
 type ContainerState struct {
 	Exists  bool

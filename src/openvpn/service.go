@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -147,6 +148,14 @@ func (s *Service) addHistoryLocked(ses Session) {
 	}
 }
 
+// hostOf drops the port of "address:port".
+func hostOf(a string) string {
+	if i := strings.LastIndexByte(a, ':'); i > 0 && !strings.Contains(a[:i], ":") {
+		return a[:i]
+	}
+	return a
+}
+
 func clientName(st State, id string) string {
 	if c, ok := st.ClientByID(id); ok {
 		return c.Name
@@ -176,8 +185,9 @@ func (s *Service) ClientEvent(m *Mgmt, ev ClientEvent) {
 			logf("error", "VPN: cannot refuse "+cn+": "+err.Error())
 		}
 		logf("warn", "VPN: refused "+cn+" from "+ip+": "+d.Reason)
+		notify("vpn.refused", map[string]string{"client": clientName(st, cn), "ip": ip, "reason": d.Reason})
 		if d.Locked != "" {
-			notify("vpn.locked", map[string]string{"client": clientName(st, cn), "address": ip, "locked": d.Locked, "reason": d.Reason})
+			notify("vpn.locked", map[string]string{"client": clientName(st, cn), "ip": ip, "locked": d.Locked, "reason": d.Reason})
 		}
 	case "ESTABLISHED":
 		st, _ := Load()
@@ -188,9 +198,7 @@ func (s *Service) ClientEvent(m *Mgmt, ev ClientEvent) {
 		s.open[ev.CID] = ses
 		s.mu.Unlock()
 		logf("info", "VPN: "+ses.ClientID+" connected from "+ses.RealAddress)
-		if st.Settings.NotifyConnect {
-			notify("vpn.connected", map[string]string{"client": ses.Name, "address": ses.RealAddress})
-		}
+		notify("vpn.connected", map[string]string{"client": ses.Name, "ip": hostOf(ses.RealAddress), "address": ses.VirtualIP})
 	case "DISCONNECT":
 		s.mu.Lock()
 		ses, ok := s.open[ev.CID]

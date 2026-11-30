@@ -208,6 +208,26 @@
       "page": "/cosmos-ui/security",
       "sample": {"ip": "198.51.100.23", "jail": "cosmos-auth"}
     },
+    "vpn.changed": {
+      "severity": "critical", "category": "security",
+      "label": "VPN changed", "many": "VPN changes",
+      "preview": "VPN: {{action}} by {{actor}}",
+      "what": "{{actor}} changed the VPN ({{action}} {{target}}), from {{ip}}.",
+      "means": "A downloaded profile lets its holder connect to the home network; settings and clients decide who gets in.",
+      "todo": "if it was not you, revoke the clients you do not know under VPN and change your password.",
+      "page": "/cosmos-ui/vpn",
+      "sample": {"actor": "admin", "ip": "192.168.1.20", "action": "profile", "target": "Phone"}
+    },
+    "vpn.locked": {
+      "severity": "critical", "category": "security",
+      "label": "VPN locked after wrong tries", "many": "VPN locks",
+      "preview": "VPN locked: {{target}} from {{ip}}",
+      "what": "Wrong passwords or 2FA codes for the VPN client {{target}} from {{ip}} locked {{locked}} for 30 minutes.",
+      "means": "Whoever tried holds that client's profile: a lost or stolen device is likely.",
+      "todo": "if it was not you, revoke the client under VPN.",
+      "page": "/cosmos-ui/vpn",
+      "sample": {"ip": "198.51.100.23", "target": "Phone", "locked": "client Phone"}
+    },
     "config.saved": {
       "severity": "warn", "category": "security",
       "label": "Settings changed", "many": "changes of settings",

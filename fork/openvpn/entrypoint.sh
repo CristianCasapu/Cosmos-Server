@@ -24,6 +24,13 @@ if [ "${1:-}" = "--genkey-server" ] || [ "${1:-}" = "--genkey-client" ]; then
 	exit 0
 fi
 
+if [ "${1:-}" = "--firewall" ]; then
+	# Cosmos runs this (docker exec) after a change of the clients: the
+	# rules are replaced at once, the connections stay.
+	[ -f "$C/firewall.rules" ] || { echo "cosmos-openvpn: no $C/firewall.rules" >&2; exit 64; }
+	exec iptables-restore < "$C/firewall.rules"
+fi
+
 if [ "${1:-}" = "--version" ]; then
 	exec openvpn --version
 fi

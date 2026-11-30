@@ -1248,6 +1248,7 @@ func InitServer() *mux.Router {
 	registerTelegramMessageRoutes(srapiAdmin) // Fork addition (plan 48): previews of the messages, see fork_telegram_messages.go
 	registerNotificationRoutes(srapiAdmin) // Fork addition: the notifications page and details, see fork_notifications.go
 	registerFail2banRoutes(srapiAdmin) // Fork addition: Fail2ban status, unban and settings, see fork_fail2ban.go
+	registerOpenVPNRoutes(srapiAdmin) // Fork addition: the VPN, see fork_openvpn.go (plan 56)
 	registerServerProfileRoute(srapiAdmin) // Fork addition: the answers given to install.sh, for the wizard, see fork_server_profile.go
 	registerProtectionRoutes(srapiAdmin) // Fork addition: the state of the protection pieces, read only, see fork_protection.go
 	registerTurnstileRoutes(srapiAdmin) // Fork addition: Cloudflare Turnstile settings, see fork_turnstile.go

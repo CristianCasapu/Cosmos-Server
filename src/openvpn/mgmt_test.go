@@ -230,7 +230,11 @@ func TestServiceOverManagement(t *testing.T) {
 		pmu.Unlock()
 	}
 	notes := make(chan string, 10)
-	Notify = func(kind string, f map[string]string) { notes <- kind }
+	Notify = func(kind string, f map[string]string) {
+		if kind == "vpn.locked" {
+			notes <- kind
+		}
+	}
 	t.Cleanup(func() { PushTraffic, Notify = nil, nil })
 	m, f := startFake(t, s)
 	s.mu.Lock()
