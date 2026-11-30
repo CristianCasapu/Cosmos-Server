@@ -7,12 +7,19 @@
 # runs. Needs root (the Docker socket) and /dev/net/tun.
 set -eu
 W=$(cd "$(dirname "$0")/.." && pwd)
-CACHE=${CACHE:-/storage/dev/.cache}
-TAG=cosmos-openvpn:e2e-$$
+CACHE=${CACHE:-/storage/dev/.cache}  # on a runner: CACHE=$RUNNER_TEMP
+# IMAGE=<ref>: test that image (already built or pulled) instead of building one
 DIR=$CACHE/ovpne2e-$$
-mkdir -p "$DIR"
-trap 'docker rm -f $(docker ps -aq --filter name=ovpne2e-) >/dev/null 2>&1 || true; docker network rm ovpne2e-home ovpne2e-out ovpne2e-wan >/dev/null 2>&1 || true; docker rmi -f "$TAG" >/dev/null 2>&1 || true; rm -rf "$DIR"' EXIT
-docker build -q -t "$TAG" "$W/fork/openvpn" >/dev/null
+mkdir -p "$DIR" "$CACHE/go-mod"
+if [ -n "${IMAGE:-}" ]; then
+	TAG=$IMAGE
+	OWN=
+else
+	TAG=cosmos-openvpn:e2e-$$
+	OWN=1
+fi
+trap 'docker rm -f $(docker ps -aq --filter name=ovpne2e-) >/dev/null 2>&1 || true; docker network rm ovpne2e-home ovpne2e-out ovpne2e-wan >/dev/null 2>&1 || true; [ -n "$OWN" ] && docker rmi -f "$TAG" >/dev/null 2>&1; rm -rf "$DIR"' EXIT
+[ -n "$OWN" ] && docker build -q -t "$TAG" "$W/fork/openvpn" >/dev/null
 docker run --rm -e HOME=/tmp -e GOCACHE=/tmp/gocache -e GOFLAGS=-buildvcs=false \
 	-e COSMOS_OVPN_E2E_DIR="$DIR" -e COSMOS_OVPN_E2E_IMAGE="$TAG" \
 	-v /var/run/docker.sock:/var/run/docker.sock -v "$DIR":"$DIR" \

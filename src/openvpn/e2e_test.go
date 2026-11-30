@@ -258,6 +258,32 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatal("no tunnel:\n" + e.logs("ovpne2e-phone"))
 		}
 	})
+	t.Run("a client added while running reaches home at once", func(t *testing.T) {
+		tablet, err := AddClient(NewClient{Name: "Tablet", Auth: AuthCert, Traffic: TrafficHome}, users)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ApplyFirewall(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		profile(tablet)
+		client("ovpne2e-tablet", tablet, "")
+		if !e.waitTun("ovpne2e-tablet", true, 40*time.Second) {
+			t.Fatal("no tunnel:\n" + e.logs("ovpne2e-tablet"))
+		}
+		if !e.ping("ovpne2e-tablet", "192.168.77.10") {
+			t.Fatal("the new client cannot reach home: the firewall was not reloaded")
+		}
+		open, _ := svc.Sessions()
+		if len(open) != 4 {
+			t.Fatalf("%d open sessions, want 4", len(open))
+		}
+		// a clean stop: the client tells the server it leaves (explicit-exit-notify);
+		// a device that just vanishes is noticed after the keepalive (120 s)
+		stopAfter := 10
+		e.d.ContainerStop(ctx, "ovpne2e-tablet", container.StopOptions{Timeout: &stopAfter})
+		waitFor2(t, 20*time.Second, "the tablet's session to end", func() bool { o, _ := svc.Sessions(); return len(o) == 3 })
+	})
 	t.Run("wrong password refused", func(t *testing.T) {
 		client("ovpne2e-bad", laptop, "laptop-bad.auth")
 		time.Sleep(12 * time.Second)

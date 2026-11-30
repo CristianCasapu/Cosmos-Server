@@ -600,3 +600,36 @@ export const editHintsMock = [
   ] }],
   ['/cosmos/api/volumes', { status: 'OK', data: { Volumes: [{ Name: 'jellyfin_cache', Driver: 'local', Mountpoint: '/var/lib/docker/volumes/jellyfin_cache/_data', CreatedAt: '2026-11-01T10:00:00Z' }] } }],
 ];
+
+// Fork addition (plan 56): the VPN page installed, with devices in every state, open and ended
+// connections and a lock (a test instance has no VPN running)
+const VPN_NOW = Math.floor(Date.UTC(2026, 10, 30, 10, 0, 0) / 1000);
+const VPN_SETTINGS = { Port: 41873, Hostname: 'vpn.example.org', Subnet: '10.8.0.0/24', Home: ['192.168.1.0/24'], DNS: ['192.168.1.1'], UPnP: true };
+const vpnClient = (id, name, user, auth, traffic, address, extra = {}) => ({ ID: id, Name: name, User: user, Auth: auth, Traffic: traffic, Address: address, Serial: 'a1', Created: VPN_NOW - 86400 * 9, ...extra });
+export const VPN_STATUS = {
+  Installed: true,
+  Settings: VPN_SETTINGS,
+  Container: { Exists: true, Running: true, Status: 'running', Started: '2026-11-30T08:00:00Z', Image: 'ghcr.io/cristiancasapu/cosmos-openvpn@sha256:3f1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e' },
+  Managed: true,
+  Clients: [
+    { ...vpnClient('phone-of-ana-1a2b3c4d', 'Phone of Ana', 'admin', 'password-2fa', 'home', '10.8.0.10'), Connected: true, BytesIn: 18874368, BytesOut: 412090368 },
+    { ...vpnClient('laptop-5e6f7a8b', 'Laptop', 'admin', 'password', 'all', '10.8.0.11'), Connected: false },
+    vpnClient('router-at-the-cottage-9c0d1e2f', 'Router at the cottage', '', 'cert', 'home', '10.8.0.12'),
+    vpnClient('old-tablet-3a4b5c6d', 'Old tablet', 'admin', 'password', 'home', '10.8.0.13', { Disabled: true }),
+    vpnClient('lost-phone-7e8f9a0b', 'Lost phone', 'admin', 'password-2fa', 'home', '10.8.0.14', { Revoked: VPN_NOW - 86400 }),
+  ],
+  Open: [{ ClientID: 'phone-of-ana-1a2b3c4d', Name: 'Phone of Ana', RealAddress: '198.51.100.23', VirtualIP: '10.8.0.10', Since: VPN_NOW - 5400, BytesIn: 18874368, BytesOut: 412090368 }],
+  Recent: [
+    { ClientID: 'laptop-5e6f7a8b', Name: 'Laptop', RealAddress: '203.0.113.77', VirtualIP: '10.8.0.11', Since: VPN_NOW - 86400, Ended: VPN_NOW - 80000, BytesIn: 52428800, BytesOut: 1610612736 },
+    { ClientID: 'router-at-the-cottage-9c0d1e2f', Name: 'Router at the cottage', RealAddress: '192.0.2.200', VirtualIP: '10.8.0.12', Since: VPN_NOW - 172800, Ended: VPN_NOW - 90000, BytesIn: 2048, BytesOut: 4096 },
+  ],
+  Locks: { 'ip:203.0.113.250': VPN_NOW + 1200 },
+  Exposed: { Container: 'cosmos-openvpn', Port: 41873, Protocol: 'udp', ExternalPort: 41873, AssignedPort: 41873, Hostname: 'vpn.example.org' },
+  Proposal: { Settings: VPN_SETTINGS, Sources: {}, Domains: ['example.org'], UPnPOn: true,
+    Users: [{ Nickname: 'admin', Has2FA: true }, { Nickname: 'ana', Has2FA: false }] },
+};
+export const vpnMock = [
+  ['/cosmos/api/vpn/logs', ok('2026-11-30 08:00:01 OpenVPN 2.6.23 x86_64-alpine-linux-musl\n2026-11-30 08:00:01 Initialization Sequence Completed\n')],
+  ['/cosmos/api/vpn', ok(VPN_STATUS)],
+  ['/cosmos/api/metrics', ok([])],
+];

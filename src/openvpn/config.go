@@ -306,6 +306,8 @@ func Profile(s Settings, c Client, k ProfileKeys) (string, error) {
 	w("persist-tun")
 	w("remote-cert-tls server")
 	w("verify-x509-name %s name", serverCN)
+	// tell the server when leaving: the connection ends at once in the panel
+	w("explicit-exit-notify 2")
 	w("tls-version-min 1.2")
 	w("data-ciphers AES-256-GCM:CHACHA20-POLY1305")
 	w("verb 3")

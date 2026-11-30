@@ -413,10 +413,39 @@ export function notesSection(summary) {
 const ALLOWED_FILES = new Set(['go.mod', 'go.sum', 'package.json', 'package-lock.json',
   'scripts/fork-ci-smoke/package.json', 'scripts/fork-ci-smoke/package-lock.json']);
 
+// plan 56: the VPN's image, by digest. The weekly rebuild of the fork's own
+// image (fork-openvpn-image.yml, tag "weekly") is taken in like a dependency:
+// only this one line of this one file may change, to another digest of the
+// same image.
+export const VPN_IMAGE_FILE = 'src/openvpn/image.go';
+export const VPN_IMAGE = 'ghcr.io/cristiancasapu/cosmos-openvpn';
+const VPN_IMAGE_LINE = /^const imageRef = "ghcr\.io\/cristiancasapu\/cosmos-openvpn@(sha256:[0-9a-f]{64})"$/;
+
+export function vpnImageDigestOf(text) {
+  const lines = String(text).split('\n').map((l) => VPN_IMAGE_LINE.exec(l)).filter(Boolean);
+  return lines.length === 1 ? lines[0][1] : null;
+}
+
+export function setVpnImageDigest(text, digest) {
+  if (!/^sha256:[0-9a-f]{64}$/.test(digest)) throw new Error('not a digest: ' + digest);
+  return String(text).split('\n').map((l) => (VPN_IMAGE_LINE.test(l) ? `const imageRef = "${VPN_IMAGE}@${digest}"` : l)).join('\n');
+}
+
+export function vpnImageChangeAllowed(before, after) {
+  const a = String(before).split('\n'), b = String(after).split('\n');
+  if (a.length !== b.length) return `${VPN_IMAGE_FILE}: lines were added or removed`;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    if (VPN_IMAGE_LINE.test(a[i]) && VPN_IMAGE_LINE.test(b[i])) continue;
+    return `${VPN_IMAGE_FILE}:${i + 1}: only the image's digest may change`;
+  }
+  return null;
+}
+
 // allowedPath: may the machine change this file at all?
 export function allowedPath(path, holds) {
   if (holds && holds.paths.some((p) => path === p || path.startsWith(p.replace(/\/?$/, '/')))) return false;
-  if (ALLOWED_FILES.has(path)) return true;
+  if (ALLOWED_FILES.has(path) || path === VPN_IMAGE_FILE) return true;
   if (/^\.github\/actions\/[A-Za-z0-9_.-]+\/action\.ya?ml$/.test(path)) return true;
   if (/^scripts\/[A-Za-z0-9_.-]+\.(mjs|sh)$/.test(path)) return true;
   return false;

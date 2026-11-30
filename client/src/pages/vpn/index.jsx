@@ -79,7 +79,7 @@ const SettingsFields = ({ form, setForm, proposal, problems, tr, t, lockedSubnet
     {proposal && !proposal.UPnPOn && form.upnp && <Alert severity="warning">
       {t('vpn.form.upnpOff', 'UPnP is switched off in Configuration > Internet: switch it on there, or forward the port by hand in the router.')}
     </Alert>}
-    <Accordion disableGutters variant="outlined">
+    <Accordion data-vpn-advanced disableGutters variant="outlined">
       <AccordionSummary expandIcon={<DownOutlined />}>
         <Typography>{t('vpn.form.advanced', 'Networks and DNS (advanced)')}</Typography>
       </AccordionSummary>
@@ -333,7 +333,7 @@ const VpnPage = () => {
         </Grid>
         <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
           <PermissionGuard permission={PERM_ADMIN}>
-            <Button variant="outlined" startIcon={<EditOutlined />} onClick={() => { setForm(formOf(status.Settings)); setSettingsOpen(true); }}>
+            <Button data-vpn-settings variant="outlined" startIcon={<EditOutlined />} onClick={() => { setForm(formOf(status.Settings)); setSettingsOpen(true); }}>
               {t('vpn.server.settings', 'Settings')}
             </Button>
           </PermissionGuard>
@@ -367,7 +367,7 @@ const VpnPage = () => {
           getKey={(c) => c.ID}
           buttons={[
             <PermissionGuard key="add" permission={PERM_ADMIN}>
-              <Button variant="contained" startIcon={<PlusOutlined />} onClick={() => setClientDialog({})}>{t('vpn.client.add', 'Add a device')}</Button>
+              <Button data-vpn-add variant="contained" startIcon={<PlusOutlined />} onClick={() => setClientDialog({})}>{t('vpn.client.add', 'Add a device')}</Button>
             </PermissionGuard>,
           ]}
           columns={[
@@ -417,7 +417,7 @@ const VpnPage = () => {
                   </Button>
                 </PermissionGuard>}
                 <PermissionGuard permission={PERM_ADMIN}>
-                  <Button size="small" variant="outlined" color="error" startIcon={<StopOutlined />} onClick={() => setConfirm(c)}>{t('vpn.clients.revoke', 'Revoke')}</Button>
+                  <Button data-vpn-revoke size="small" variant="outlined" color="error" startIcon={<StopOutlined />} onClick={() => setConfirm(c)}>{t('vpn.clients.revoke', 'Revoke')}</Button>
                 </PermissionGuard>
               </Stack>,
             },
