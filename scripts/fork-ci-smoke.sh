@@ -25,6 +25,8 @@
 #                       at the end unless KEEP=1)
 #     OUT=$SCRATCH-out  summary.txt, smoke.json, screenshots, the gallery's pictures and JSON, server.log
 #     PORT=18080 HTTPS_PORT=18443  PREFIX=fork-ci-smoke (names of containers and the network)
+#     GALLERY_ENGINES=chromium   the gallery's engines (a local run: chromium,firefox,webkit)
+#     GALLERY_ONLY=<regexp>      only the gallery views whose name matches (a local run of one page)
 #     SERVER_IMAGE=debian:13   NPM_CACHE=<folder>  npm's cache for the install of playwright
 # The browser's image is pinned here and must carry the version of playwright that
 # scripts/fork-ci-smoke/package-lock.json pins (the script refuses to run otherwise).
@@ -139,7 +141,7 @@ docker run --rm --name "$PREFIX-npm" --user "$user" -e HOME=/tmp $npm_cache -v "
 status=0
 # shellcheck disable=SC2086
 docker run --rm --name "$PREFIX-browser" $net --ipc=host --user "$user" -e HOME=/tmp \
-  -e BASE="$BASE" -e OUT=/out -e SETUP_CODE="$SETUP_CODE" -v "$here:/smoke/scripts:ro" -v "$SCRATCH/deps/node_modules:/smoke/node_modules:ro" \
+  -e BASE="$BASE" -e OUT=/out -e SETUP_CODE="$SETUP_CODE" -e GALLERY_ENGINES="${GALLERY_ENGINES:-chromium}" -e GALLERY_ONLY="${GALLERY_ONLY:-}" -v "$here:/smoke/scripts:ro" -v "$SCRATCH/deps/node_modules:/smoke/node_modules:ro" \
   -v "$OUT:/out" -w /smoke "$PLAYWRIGHT_IMAGE" node scripts/fork-ci-smoke.mjs || status=$?
 say "done in $(( $(date +%s) - t0 )) s, exit $status; see $OUT/summary.txt"
 [ "$status" = 0 ] || exit 1

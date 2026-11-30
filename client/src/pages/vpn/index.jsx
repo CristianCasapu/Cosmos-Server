@@ -9,7 +9,7 @@ import dayjs from 'dayjs';
 import {
   Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, FormControl, FormControlLabel, FormHelperText, Grid, InputLabel, MenuItem,
-  Radio, RadioGroup, Select, Stack, Switch, TextField, Tooltip, Typography,
+  Radio, RadioGroup, Select, Stack, Switch, TextField, Tooltip, Typography, useMediaQuery,
 } from '@mui/material';
 import {
   CloudDownloadOutlined, DeleteOutlined, DisconnectOutlined, DownOutlined, EditOutlined, PlusOutlined, ReloadOutlined,
@@ -29,8 +29,7 @@ import {
 } from '../../utils/vpn';
 
 const POLL_EVERY = 5000;
-// the buttons of a row: 44 px high on a phone (a finger), small on a desktop
-const ROW_BUTTON = { minHeight: { xs: 44, md: 'auto' } };
+
 
 const STATES = {
   loading: { color: 'default', label: ['vpn.state.loading', 'Reading…'] },
@@ -234,6 +233,9 @@ const VpnPage = () => {
   const [uninstallOpen, setUninstallOpen] = React.useState(false);
   const [forget, setForget] = React.useState('');
   const [logs, setLogs] = React.useState(null);
+  // the buttons of a device's row: small on a desktop; on a phone the skin
+  // gives normal buttons the 44 px a finger needs (it keeps small ones at 30)
+  const rowSize = useMediaQuery((theme) => theme.breakpoints.up('md')) ? 'small' : 'medium';
 
   const refresh = () => API.vpn.status()
     .then((res) => {
@@ -408,21 +410,21 @@ const VpnPage = () => {
               field: (c) => c.Revoked ? null : <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end', flexWrap: 'wrap', gap: 0.5 }}>
                 <PermissionGuard permission={PERM_ADMIN}>
                   <Tooltip title={t('vpn.clients.download.tip', 'The profile holds the device\'s keys: send it only to the device, never by e-mail or chat.')}>
-                    <Button size="small" sx={ROW_BUTTON} variant="outlined" startIcon={<CloudDownloadOutlined />} loading={busy === 'profile-' + c.ID} onClick={() => download(c)}>
+                    <Button size={rowSize} variant="outlined" startIcon={<CloudDownloadOutlined />} loading={busy === 'profile-' + c.ID} onClick={() => download(c)}>
                       {t('vpn.clients.download', 'Profile')}
                     </Button>
                   </Tooltip>
                 </PermissionGuard>
                 <PermissionGuard permission={PERM_ADMIN}>
-                  <Button size="small" sx={ROW_BUTTON} variant="outlined" startIcon={<EditOutlined />} onClick={() => setClientDialog({ client: c })}>{t('vpn.clients.edit', 'Change')}</Button>
+                  <Button size={rowSize} variant="outlined" startIcon={<EditOutlined />} onClick={() => setClientDialog({ client: c })}>{t('vpn.clients.edit', 'Change')}</Button>
                 </PermissionGuard>
                 {c.Connected && <PermissionGuard permission={PERM_ADMIN}>
-                  <Button size="small" sx={ROW_BUTTON} variant="outlined" startIcon={<DisconnectOutlined />} onClick={() => run('kill', () => API.vpn.disconnectClient(c.ID))}>
+                  <Button size={rowSize} variant="outlined" startIcon={<DisconnectOutlined />} onClick={() => run('kill', () => API.vpn.disconnectClient(c.ID))}>
                     {t('vpn.clients.disconnect', 'Disconnect')}
                   </Button>
                 </PermissionGuard>}
                 <PermissionGuard permission={PERM_ADMIN}>
-                  <Button data-vpn-revoke size="small" sx={ROW_BUTTON} variant="outlined" color="error" startIcon={<StopOutlined />} onClick={() => setConfirm(c)}>{t('vpn.clients.revoke', 'Revoke')}</Button>
+                  <Button data-vpn-revoke size={rowSize} variant="outlined" color="error" startIcon={<StopOutlined />} onClick={() => setConfirm(c)}>{t('vpn.clients.revoke', 'Revoke')}</Button>
                 </PermissionGuard>
               </Stack>,
             },
