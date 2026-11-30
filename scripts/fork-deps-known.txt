@@ -4,8 +4,6 @@
 # Remove a line when the check says it is no longer found.
 
 # Go (govulncheck, reachable)
-GO-2026-4883  docker/docker v26: daemon-side (AuthZ plugins); Cosmos only uses the client library
-GO-2026-4887  docker/docker v26: daemon-side; no fix in this module (it moved to github.com/moby/moby)
 GO-2025-3553  golang-jwt v3: only used by upstream's licence code (src/utils/cloud.go), which the fork never changes
 
 # npm: in the bundle
