@@ -6,7 +6,7 @@ import "strings"
 // (.github/workflows/fork-openvpn-image.yml), by digest: a tag can move, a
 // digest cannot. The weekly dependency update rebuilds the image and changes
 // this line; nothing else may.
-const imageRef = "ghcr.io/cristiancasapu/cosmos-openvpn@sha256:d83c137f78a88fd270f7d5af038142edd096b8e2ca9f3ab35182a891abaa0a2d"
+const imageRef = "ghcr.io/cristiancasapu/cosmos-openvpn@sha256:47cd18bf9f01536edf974e2b6493a325ac4b7db3654133c0033c4ed91b0d8faa"
 
 // ImagePublished: false while imageRef is the placeholder of a build made
 // before the first image (review 6).
