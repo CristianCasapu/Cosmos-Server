@@ -633,6 +633,24 @@ export const VPN_STATUS = {
   Proposal: { Settings: VPN_SETTINGS, Sources: {}, Domains: ['example.org'], UPnPOn: true,
     Users: [{ Nickname: 'admin', Has2FA: true }, { Nickname: 'ana', Has2FA: false }] },
 };
+// plan 58: a newer image of the server waits
+const VPN_UPDATE = {
+  From: 'ghcr.io/cristiancasapu/cosmos-openvpn@sha256:' + 'a'.repeat(64), To: 'ghcr.io/cristiancasapu/cosmos-openvpn@sha256:' + 'b'.repeat(64),
+  FromAbout: { openvpn: '2.6.22', alpine: '3.23.7', built: '2026-11-23T13:20:00Z', packages: {} },
+  ToAbout: { openvpn: '2.6.23', alpine: '3.23.8', built: '2026-11-30T13:20:00Z', packages: {} },
+  Packages: [
+    { Name: 'libcrypto3', From: '3.5.9-r0', To: '3.5.9-r1' },
+    { Name: 'libssl3', From: '3.5.9-r0', To: '3.5.9-r1' },
+    { Name: 'openvpn', From: '2.6.22-r0', To: '2.6.23-r0' },
+  ],
+  Changes: '2026.09.23 -- Version 2.6.23\n\nArne Schwabe (3):\n      Move check_session_buf_not_used method into the method that free the buffer\n      Avoid unbounded reliable TLS timeout\n      Ignore acks for packets that cannot be outstanding\n\nLev Stipakov (2):\n      win32: quote arguments that cmd.exe would reinterpret\n      ssl: do not trust the peer\'s request to resend the wrapped client key',
+  Since: VPN_NOW - 3600,
+};
+export const vpnUpdateMock = [
+  ['/cosmos/api/vpn/logs', ok('')],
+  ['/cosmos/api/vpn', ok({ ...VPN_STATUS, Settings: { ...VPN_SETTINGS, UpdateHour: 3 }, Update: VPN_UPDATE })],
+  ['/cosmos/api/metrics', ok([])],
+];
 export const vpnMock = [
   ['/cosmos/api/vpn/logs', ok('2026-11-30 08:00:01 OpenVPN 2.6.23 x86_64-alpine-linux-musl\n2026-11-30 08:00:01 Initialization Sequence Completed\n')],
   ['/cosmos/api/vpn', ok(VPN_STATUS)],

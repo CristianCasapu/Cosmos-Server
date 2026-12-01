@@ -43,7 +43,7 @@
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { storageMock, usersPatch, notificationsMock, eventsMock, notificationPagesMock, NOTIFICATION_ITEMS, edgeMock, edgeOverviewPatch, vpnMock, anyImageMock, protectionMock, editHintsMock } from './fork-ui-gallery-fixtures.mjs';
+import { storageMock, usersPatch, notificationsMock, eventsMock, notificationPagesMock, NOTIFICATION_ITEMS, edgeMock, edgeOverviewPatch, vpnMock, vpnUpdateMock, anyImageMock, protectionMock, editHintsMock } from './fork-ui-gallery-fixtures.mjs';
 
 const base = process.env.BASE || 'http://polish.test:18080';
 const out = process.env.OUT || 'gallery';
@@ -437,6 +437,11 @@ const views = [
     { id: 'add', open: async (page) => { await page.locator('[data-vpn-add]').first().click(); } },
     { id: 'settings', open: async (page) => { await page.locator('[data-vpn-settings]').first().click(); } },
     { id: 'revoke', open: async (page) => { await page.locator('[data-vpn-revoke]').first().click(); } },
+  ] },
+  // plan 58: an update waits; the notification's link opens the card
+  { id: 'vpn-update', path: '/cosmos-ui/vpn/update', core: true, guard: true, wait: 1500, mock: vpnUpdateMock, captures: [
+    {},
+    { id: 'packages', open: async (page) => { await page.locator('#vpn-update .MuiAccordionSummary-root').nth(1).click(); }, close: async () => {} },
   ] },
   { id: 'security-edge', path: '/cosmos-ui/security', wait: 1500, mock: edgeMock, patch: [edgeOverviewPatch], captures: [
     {},

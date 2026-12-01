@@ -12,6 +12,7 @@ Merged into `custom` since `0.24.1-fork.44`, to be part of the next release:
 
 ### Added
 - VPN: a device can be added as an **older router** (TP-Link Archer, ASUS and other stock firmware with OpenVPN 2.3 or 2.4, which stays on "Connecting" with a normal profile). Such devices are served by a second OpenVPN server in the same container, on a random port of its own (asked of the router with UPnP) and a tunnel network of its own, with a key the older devices share: the port still answers nothing without it. It runs only while such a device exists. Sign-in modes, home-only traffic, traffic graphs, revocation and the lockout work as for the other devices.
+- VPN updates: when Cosmos brings a newer image of the VPN server (a newer OpenVPN or Alpine's fixes, rebuilt weekly), you are told, in the notifications and on Telegram, with a link straight to the VPN page. Its Update card shows the versions, what OpenVPN changed and the packages that change; the update is applied by itself at the hour you choose (04:00 unless set otherwise, on the VPN page and in its settings) or at once with "Update now". A server that does not answer within 90 seconds goes back to the version before, and the result is told either way.
 
 ## Fork 0.24.1-fork.44 — 2026-11-30
 

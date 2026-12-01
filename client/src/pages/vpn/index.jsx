@@ -77,8 +77,8 @@ const UpdateCard = ({ status, busy, run, focused, cardRef, t }) => {
     <MainCard title={t('vpn.update.title', 'Update')}>
       <Stack spacing={2}>
         <Typography>
-          <strong>OpenVPN:</strong> {from.OpenVPN || t('vpn.update.unknown', 'not known')} → {to.OpenVPN}
-          {(from.Alpine || to.Alpine) && <> · <strong>Alpine:</strong> {from.Alpine || t('vpn.update.unknown', 'not known')} → {to.Alpine}</>}
+          <strong>OpenVPN:</strong> {from.openvpn || t('vpn.update.unknown', 'not known')} → {to.openvpn}
+          {(from.alpine || to.alpine) && <> · <strong>Alpine:</strong> {from.alpine || t('vpn.update.unknown', 'not known')} → {to.alpine}</>}
         </Typography>
         {u.FailedOnce && last && !last.OK && <Alert severity="error">
           {t('vpn.update.failedOnce', 'The last try failed ({{reason}}) and the server runs the version before. It is not tried again by itself: try it now when you are ready.', { reason: last.Reason })}
@@ -111,9 +111,9 @@ const UpdateCard = ({ status, busy, run, focused, cardRef, t }) => {
           <AccordionDetails>
             {u.Changes ? <Box component="pre" data-vpn-update-changes sx={{ m: 0, maxHeight: 320, overflow: 'auto', fontSize: '0.75rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{u.Changes}</Box>
               : <Typography color="text.secondary">{t('vpn.update.noChanges', 'This update does not change OpenVPN itself: it brings the system\'s fixes listed below.')}</Typography>}
-            {to.OpenVPN && <Typography variant="body2" sx={{ mt: 1 }}>
-              <a href={'https://github.com/OpenVPN/openvpn/releases/tag/v' + encodeURIComponent(to.OpenVPN)} target="_blank" rel="noopener noreferrer">
-                {t('vpn.update.release', 'OpenVPN {{version}} on GitHub', { version: to.OpenVPN })}
+            {to.openvpn && <Typography variant="body2" sx={{ mt: 1 }}>
+              <a href={'https://github.com/OpenVPN/openvpn/releases/tag/v' + encodeURIComponent(to.openvpn)} target="_blank" rel="noopener noreferrer">
+                {t('vpn.update.release', 'OpenVPN {{version}} on GitHub', { version: to.openvpn })}
               </a>
             </Typography>}
           </AccordionDetails>
