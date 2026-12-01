@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -83,7 +82,14 @@ func Configure(set Settings) (State, error) {
 		if s.Settings.Subnet != "" && s.Settings.Subnet != set.Subnet && len(s.Clients) > 0 {
 			return errors.New("the tunnel's network cannot change while there are clients")
 		}
-		s.Settings = set
+		// the settings form does not carry the compatibility server's port
+		// and network (plan 57): they stay as they are
+		next := set
+		next.CompatPort, next.CompatSubnet = s.Settings.CompatPort, s.Settings.CompatSubnet
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		s.Settings = next
 		return nil
 	})
 }
@@ -116,6 +122,35 @@ type NewClient struct {
 	User    string
 	Auth    string
 	Traffic string
+	Compat  bool // an older device: the compatibility server (EnsureCompat first)
+}
+
+// EnsureCompat sets the compatibility server up (plan 57) the first time:
+// its port, its tunnel network and its tls-auth key. Once set they stay
+// (profiles already given keep working); port and subnet are ignored then.
+func EnsureCompat(port int, subnet string) (State, error) {
+	key, err := NewTLSAuthKey()
+	if err != nil {
+		return State{}, err
+	}
+	return Update(func(s *State) error {
+		if s.Keys.CA.Cert == "" {
+			return errors.New("the VPN is not configured")
+		}
+		if s.Keys.TLSAuth == "" {
+			s.Keys.TLSAuth = key
+		}
+		if s.Settings.CompatPort != 0 {
+			return nil
+		}
+		next := s.Settings
+		next.CompatPort, next.CompatSubnet = port, subnet
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		s.Settings = next
+		return nil
+	})
 }
 
 // AddClient makes a client: its certificate, its tls-crypt-v2 key, its
@@ -135,16 +170,24 @@ func AddClient(req NewClient, userExists func(string) bool) (Client, error) {
 	if err != nil {
 		return Client{}, err
 	}
-	_, genClient := generators()
-	if genClient == nil {
-		return Client{}, errors.New("cannot make the client's tls-crypt-v2 key")
-	}
-	tc2, err := genClient(cur.Keys.TC2Server)
-	if err != nil {
-		return Client{}, err
-	}
-	if err := checkTC2(tc2, "client"); err != nil {
-		return Client{}, err
+	// a compatible device has no key of its own: it uses the shared tls-auth key
+	tc2 := ""
+	if req.Compat {
+		if cur.Settings.CompatPort == 0 || cur.Keys.TLSAuth == "" {
+			return Client{}, errors.New("the compatibility server is not set up")
+		}
+	} else {
+		_, genClient := generators()
+		if genClient == nil {
+			return Client{}, errors.New("cannot make the client's tls-crypt-v2 key")
+		}
+		tc2, err = genClient(cur.Keys.TC2Server)
+		if err != nil {
+			return Client{}, err
+		}
+		if err := checkTC2(tc2, "client"); err != nil {
+			return Client{}, err
+		}
 	}
 	var made Client
 	_, err = Update(func(s *State) error {
@@ -153,13 +196,17 @@ func AddClient(req NewClient, userExists func(string) bool) (Client, error) {
 				return errors.New("a client with this name exists")
 			}
 		}
-		addr, err := NextAddress(s.Settings.Subnet, s.Clients)
+		subnet := s.Settings.Subnet
+		if req.Compat {
+			subnet = s.Settings.CompatSubnet
+		}
+		addr, err := NextAddress(subnet, s.Clients)
 		if err != nil {
 			return err
 		}
 		c := Client{ID: newClientID(req.Name), Name: req.Name, User: req.User, Auth: req.Auth,
-			Traffic: req.Traffic, Address: addr, Created: now().Unix()}
-		if err := c.validate(netip.MustParsePrefix(s.Settings.Subnet)); err != nil {
+			Traffic: req.Traffic, Address: addr, Created: now().Unix(), Compat: req.Compat}
+		if err := c.validate(s.Settings); err != nil {
 			return err
 		}
 		kp, serial, err := Issue(s.Keys.CA, c.ID, false, now())
@@ -174,7 +221,9 @@ func AddClient(req NewClient, userExists func(string) bool) (Client, error) {
 			s.Keys.ClientTC2 = map[string]string{}
 		}
 		s.Keys.ClientCert[c.ID] = kp
-		s.Keys.ClientTC2[c.ID] = tc2
+		if !c.Compat {
+			s.Keys.ClientTC2[c.ID] = tc2
+		}
 		s.Clients = append(s.Clients, c)
 		made = c
 		return nil
@@ -207,8 +256,8 @@ func EditClient(id string, change func(*Client) error, userExists func(string) b
 			} else if next.User == "" || userExists == nil || !userExists(next.User) {
 				return errors.New("choose the Cosmos user whose password this device uses")
 			}
-			next.ID, next.Address, next.Serial, next.Created = c.ID, c.Address, c.Serial, c.Created
-			if err := next.validate(netip.MustParsePrefix(s.Settings.Subnet)); err != nil {
+			next.ID, next.Address, next.Serial, next.Created, next.Compat = c.ID, c.Address, c.Serial, c.Created, c.Compat
+			if err := next.validate(s.Settings); err != nil {
 				return err
 			}
 			*c = next
@@ -254,10 +303,13 @@ func ProfileFor(id string) (string, Client, error) {
 	}
 	kp, ok1 := s.Keys.ClientCert[id]
 	tc2, ok2 := s.Keys.ClientTC2[id]
+	if c.Compat {
+		ok2 = s.Keys.TLSAuth != ""
+	}
 	if !ok1 || !ok2 {
 		return "", Client{}, errors.New("the client's keys are missing")
 	}
-	p, err := Profile(s.Settings, c, ProfileKeys{CA: s.Keys.CA.Cert, Cert: kp.Cert, Key: kp.Key, TLSCryptV2: tc2})
+	p, err := Profile(s.Settings, c, ProfileKeys{CA: s.Keys.CA.Cert, Cert: kp.Cert, Key: kp.Key, TLSCryptV2: tc2, TLSAuth: s.Keys.TLSAuth})
 	return p, c, err
 }
 

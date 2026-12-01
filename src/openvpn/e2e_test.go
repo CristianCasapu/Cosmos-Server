@@ -54,6 +54,12 @@ func (e *e2e) net(name, subnet string) {
 // box starts a container of the image with a command of its own.
 func (e *e2e) box(name, netName, ip string, tun bool, hosts []string, cmd ...string) {
 	e.t.Helper()
+	e.boxOf(Image, name, netName, ip, tun, hosts, cmd...)
+}
+
+// boxOf starts a container of another image (the older clients, plan 57).
+func (e *e2e) boxOf(image, name, netName, ip string, tun bool, hosts []string, cmd ...string) {
+	e.t.Helper()
 	hc := &container.HostConfig{ExtraHosts: hosts, Binds: []string{e.dir + "/clients:/p:ro"}}
 	if tun {
 		hc.CapAdd = []string{"NET_ADMIN"}
@@ -63,7 +69,7 @@ func (e *e2e) box(name, netName, ip string, tun bool, hosts []string, cmd ...str
 	if ip != "" {
 		ep.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: ip}
 	}
-	_, err := e.d.ContainerCreate(e.ctx, &container.Config{Image: Image, Entrypoint: []string{cmd[0]}, Cmd: cmd[1:]}, hc,
+	_, err := e.d.ContainerCreate(e.ctx, &container.Config{Image: image, Entrypoint: []string{cmd[0]}, Cmd: cmd[1:]}, hc,
 		&network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{netName: ep}}, nil, name)
 	if err != nil {
 		e.t.Fatal(err)
@@ -139,6 +145,10 @@ func TestEndToEnd(t *testing.T) {
 	if dir == "" || img == "" {
 		t.Skip("COSMOS_OVPN_E2E_DIR and COSMOS_OVPN_E2E_IMAGE not set")
 	}
+	olds := strings.Fields(os.Getenv("COSMOS_OVPN_E2E_OLD"))
+	if len(olds) == 0 {
+		t.Fatal("COSMOS_OVPN_E2E_OLD (the older clients' images) not set")
+	}
 	d, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
 	if err != nil {
 		t.Fatal(err)
@@ -175,6 +185,19 @@ func TestEndToEnd(t *testing.T) {
 	}
 	laptop, _ := AddClient(NewClient{Name: "Laptop", User: "admin", Auth: AuthPassword, Traffic: TrafficHome}, users)
 	phone, _ := AddClient(NewClient{Name: "Phone", User: "admin", Auth: AuthPassword2FA, Traffic: TrafficHome}, users)
+	// the compatibility server (plan 57) and two older devices
+	port2 := port + 1
+	if _, err := EnsureCompat(port2, "10.89.0.0/24"); err != nil {
+		t.Fatal(err)
+	}
+	oldRouter, err := AddClient(NewClient{Name: "Old router", Auth: AuthCert, Traffic: TrafficHome, Compat: true}, users)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldLaptop, err := AddClient(NewClient{Name: "Old laptop", User: "admin", Auth: AuthPassword, Traffic: TrafficHome, Compat: true}, users)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var tmu sync.Mutex
 	traffic := map[string]int64{}
@@ -203,6 +226,7 @@ func TestEndToEnd(t *testing.T) {
 	defer close(stop)
 	go svc.Run(stop)
 	waitFor2(t, 30*time.Second, "management connection", svc.Connected)
+	waitFor2(t, 30*time.Second, "the compatibility server's management connection", svc.CompatConnected)
 
 	write := func(name, text string) {
 		os.WriteFile(filepath.Join(dir, "clients", name), []byte(text), 0o644)
@@ -218,6 +242,8 @@ func TestEndToEnd(t *testing.T) {
 	profile(router)
 	profile(laptop)
 	profile(phone)
+	profile(oldRouter)
+	profile(oldLaptop)
 	write("laptop.auth", "admin\nright\n")
 	write("laptop-bad.auth", "admin\nwrong\n")
 	write("phone.auth", "admin\n"+scrv("right", "123456")+"\n")
@@ -351,6 +377,127 @@ func TestEndToEnd(t *testing.T) {
 		})
 		if len(svc.Locks()) == 0 {
 			t.Fatal("nothing locked")
+		}
+		// the tries' containers have ended: Docker gives their addresses to
+		// the next containers, which must not find them locked
+		svc.Unlock()
+	})
+	oldClient := func(image, name string, c Client, file, auth string) {
+		cmd := []string{"openvpn", "--config", "/p/" + file, "--connect-retry-max", "3"}
+		if auth != "" {
+			cmd = append(cmd, "--auth-user-pass", "/p/"+auth, "--auth-retry", "none")
+		}
+		e.boxOf(image, name, NetworkName, "", true, hosts, cmd...)
+	}
+	serverTail := func() string {
+		lines := strings.Split(e.logs(ContainerName), "\n")
+		if len(lines) > 80 {
+			lines = lines[len(lines)-80:]
+		}
+		return "\nserver log:\n" + strings.Join(lines, "\n")
+	}
+	stopBox := func(name string) {
+		after := 10
+		e.d.ContainerStop(ctx, name, container.StopOptions{Timeout: &after})
+	}
+	for i, old := range olds {
+		label := strings.SplitN(strings.TrimPrefix(old, "ovpne2e-"), ":", 2)[0]
+		t.Run("compatibility "+label+": certificate, home only", func(t *testing.T) {
+			name := fmt.Sprintf("ovpne2e-%s-router", label)
+			oldClient(old, name, oldRouter, oldRouter.ID+".ovpn", "")
+			if !e.waitTun(name, true, 40*time.Second) {
+				t.Fatal("no tunnel:\n" + e.logs(name) + serverTail())
+			}
+			if !e.ping(name, "10.89.0.1") || !e.ping(name, "192.168.77.10") {
+				t.Fatal("an older device cannot reach the server or home")
+			}
+			e.exec(name, "ip", "route", "add", "192.168.78.0/24", "dev", "tun0")
+			if e.ping(name, "192.168.78.10") {
+				t.Fatal("an older home-only device reached another network")
+			}
+			open, _ := svc.Sessions()
+			seen := false
+			for _, s := range open {
+				seen = seen || (s.ClientID == oldRouter.ID && s.VirtualIP == "10.89.0.10")
+			}
+			if !seen {
+				t.Fatalf("the older device's session is not listed: %+v", open)
+			}
+			tmu.Lock()
+			before := traffic[oldRouter.ID]
+			tmu.Unlock()
+			// the older BusyBox's ping takes whole seconds only
+			if code, out := e.exec(name, "ping", "-c", "10", "-s", "1400", "192.168.77.10"); code != 0 {
+				t.Fatalf("ping through the older device's tunnel: %s", out)
+			}
+			end := time.Now().Add(30 * time.Second)
+			for {
+				tmu.Lock()
+				got := traffic[oldRouter.ID]
+				tmu.Unlock()
+				if got > before+20000 {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatalf("the older device's traffic was not counted (%d then %d)%s", before, got, serverTail())
+				}
+				time.Sleep(500 * time.Millisecond)
+			}
+			stopBox(name)
+			waitFor2(t, 20*time.Second, "the older device's session to end", func() bool {
+				o, _ := svc.Sessions()
+				for _, s := range o {
+					if s.ClientID == oldRouter.ID {
+						return false
+					}
+				}
+				return true
+			})
+		})
+		t.Run("compatibility "+label+": password", func(t *testing.T) {
+			name := fmt.Sprintf("ovpne2e-%s-laptop", label)
+			oldClient(old, name, oldLaptop, oldLaptop.ID+".ovpn", "laptop.auth")
+			if !e.waitTun(name, true, 40*time.Second) {
+				t.Fatal("no tunnel:\n" + e.logs(name) + serverTail())
+			}
+			if !e.ping(name, "192.168.77.10") {
+				t.Fatal("an older device with a password cannot reach home")
+			}
+			stopBox(name)
+		})
+		if i == 0 {
+			t.Run("compatibility: wrong password refused", func(t *testing.T) {
+				name := "ovpne2e-oldbad"
+				oldClient(old, name, oldLaptop, oldLaptop.ID+".ovpn", "laptop-bad.auth")
+				time.Sleep(12 * time.Second)
+				if e.waitTun(name, true, 3*time.Second) {
+					t.Fatal("a wrong password got a tunnel")
+				}
+				if !strings.Contains(e.logs(name), "AUTH_FAILED") {
+					t.Fatal("no AUTH_FAILED:\n" + e.logs(name))
+				}
+			})
+		}
+	}
+	t.Run("compatibility port: a modern device's certificate is refused", func(t *testing.T) {
+		st, _ := Load()
+		kp := st.Keys.ClientCert[router.ID]
+		p, _, _ := ProfileFor(oldRouter.ID)
+		a, b := strings.Index(p, "<cert>"), strings.Index(p, "</key>")+len("</key>")
+		p = p[:a] + "<cert>\n" + kp.Cert + "</cert>\n<key>\n" + kp.Key + "</key>" + p[b:]
+		write("crossed.ovpn", p)
+		name := "ovpne2e-crossed"
+		oldClient(olds[len(olds)-1], name, router, "crossed.ovpn", "")
+		if e.waitTun(name, true, 20*time.Second) {
+			t.Fatal("the compatibility server let a modern device's certificate in")
+		}
+	})
+	t.Run("compatibility port: scan sees nothing", func(t *testing.T) {
+		e.box("ovpne2e-scan2", NetworkName, "", false, nil, "sleep", "120")
+		code, out := e.exec("ovpne2e-scan2", "sh", "-c",
+			fmt.Sprintf("printf '\\070\\001\\000\\000\\000\\000\\000\\000\\000' | nc -u -w 3 %s %d | wc -c", serverIP, port2))
+		if code != 0 || strings.TrimSpace(out) != "0" {
+			t.Fatalf("the compatibility server answered a probe without the key: %q", out)
 		}
 	})
 	t.Run("container hardening", func(t *testing.T) {

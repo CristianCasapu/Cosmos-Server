@@ -77,21 +77,41 @@ type Session struct {
 
 const historySize = 500
 
+// link is the management connection to one of the two servers: the modern
+// one and the compatibility one (plan 57). Each has its own client ids.
+type link struct {
+	name   string
+	socket func() string
+	mgmt   *Mgmt
+	open   map[string]*Session // by OpenVPN's client id (CID) on this server
+}
+
+// linkHandler gives a link's events to the service.
+type linkHandler struct {
+	s *Service
+	l *link
+}
+
+func (h linkHandler) ClientEvent(m *Mgmt, ev ClientEvent) { h.s.clientEvent(h.l, m, ev) }
+func (h linkHandler) ByteCount(cid string, in, out int64) { h.s.byteCount(h.l, cid, in, out) }
+
 // Service is the running VPN side of Cosmos.
 type Service struct {
 	locks *lockout
 	codes usedCodes
 
 	mu       sync.Mutex
-	mgmt     *Mgmt
-	open     map[string]*Session // by OpenVPN's client id (CID)
+	links    []*link // [0] the modern server, [1] the compatibility server
 	history  []Session
-	lastSeen time.Time // last time the management connection was up
+	lastSeen time.Time // last time the main management connection was up
 }
 
 // NewService makes a service; Run keeps it connected.
 func NewService() *Service {
-	return &Service{locks: newLockout(), open: map[string]*Session{}}
+	return &Service{locks: newLockout(), links: []*link{
+		{name: "main", socket: HostMgmtSocket, open: map[string]*Session{}},
+		{name: "compat", socket: HostMgmtSocketCompat, open: map[string]*Session{}},
+	}}
 }
 
 // Run keeps the management connection while stop is open: it dials the
@@ -100,12 +120,16 @@ func (s *Service) Run(stop <-chan struct{}) {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
-		s.connectOnce()
+		for _, l := range s.links {
+			s.connectOnce(l)
+		}
 		select {
 		case <-stop:
 			s.mu.Lock()
-			if s.mgmt != nil {
-				s.mgmt.Close()
+			for _, l := range s.links {
+				if l.mgmt != nil {
+					l.mgmt.Close()
+				}
 			}
 			s.mu.Unlock()
 			return
@@ -114,29 +138,34 @@ func (s *Service) Run(stop <-chan struct{}) {
 	}
 }
 
-func (s *Service) connectOnce() {
+func (s *Service) connectOnce(l *link) {
 	s.mu.Lock()
-	has := s.mgmt != nil
+	has := l.mgmt != nil
 	s.mu.Unlock()
 	if has {
 		return
 	}
-	if _, err := os.Stat(HostMgmtSocket()); err != nil {
+	if _, err := os.Stat(l.socket()); err != nil {
 		return
 	}
-	m, err := Dial(HostMgmtSocket(), s, 10)
+	m, err := Dial(l.socket(), linkHandler{s, l}, 10)
 	if err != nil {
 		return
 	}
 	s.mu.Lock()
-	s.mgmt = m
-	s.open = map[string]*Session{} // the server restarted or we did: read again
+	l.mgmt = m
+	l.open = map[string]*Session{} // the server restarted or we did: read again
 	s.mu.Unlock()
-	logf("info", "VPN: connected to the OpenVPN server's management interface")
+	what := "the OpenVPN server's"
+	if l.name == "compat" {
+		what = "the compatibility OpenVPN server's"
+	}
+	logf("info", "VPN: connected to "+what+" management interface")
 	if conns, err := m.Status(); err == nil {
+		st, _ := Load()
 		s.mu.Lock()
 		for _, c := range conns {
-			s.open[c.CID] = &Session{ClientID: c.CommonName, RealAddress: c.RealAddress, VirtualIP: c.VirtualIP,
+			l.open[c.CID] = &Session{ClientID: c.CommonName, Name: clientName(st, c.CommonName), RealAddress: c.RealAddress, VirtualIP: c.VirtualIP,
 				Since: c.Since, BytesIn: c.BytesIn, BytesOut: c.BytesOut, cid: c.CID}
 		}
 		s.mu.Unlock()
@@ -144,14 +173,16 @@ func (s *Service) connectOnce() {
 	go func() {
 		<-m.Closed()
 		s.mu.Lock()
-		if s.mgmt == m {
-			s.mgmt = nil
-			s.lastSeen = time.Now()
-			for _, ses := range s.open {
+		if l.mgmt == m {
+			l.mgmt = nil
+			if l.name == "main" {
+				s.lastSeen = time.Now()
+			}
+			for _, ses := range l.open {
 				ses.Ended = time.Now().Unix()
 				s.addHistoryLocked(*ses)
 			}
-			s.open = map[string]*Session{}
+			l.open = map[string]*Session{}
 		}
 		s.mu.Unlock()
 	}()
@@ -161,7 +192,14 @@ func (s *Service) connectOnce() {
 func (s *Service) Connected() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.mgmt != nil
+	return s.links[0].mgmt != nil
+}
+
+// CompatConnected tells whether the compatibility server's is (plan 57).
+func (s *Service) CompatConnected() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.links[1].mgmt != nil
 }
 
 func (s *Service) addHistoryLocked(ses Session) {
@@ -186,8 +224,8 @@ func clientName(st State, id string) string {
 	return id
 }
 
-// ClientEvent implements Handler.
-func (s *Service) ClientEvent(m *Mgmt, ev ClientEvent) {
+// clientEvent answers and follows the connections of one server.
+func (s *Service) clientEvent(l *link, m *Mgmt, ev ClientEvent) {
 	switch ev.Kind {
 	case "CONNECT", "REAUTH":
 		st, err := Load()
@@ -218,15 +256,15 @@ func (s *Service) ClientEvent(m *Mgmt, ev ClientEvent) {
 			Since: now().Unix(), cid: ev.CID}
 		ses.Name = clientName(st, ses.ClientID)
 		s.mu.Lock()
-		s.open[ev.CID] = ses
+		l.open[ev.CID] = ses
 		s.mu.Unlock()
 		logf("info", "VPN: "+ses.ClientID+" connected from "+ses.RealAddress)
 		notify("vpn.connected", map[string]string{"client": ses.Name, "ip": hostOf(ses.RealAddress), "address": ses.VirtualIP})
 	case "DISCONNECT":
 		s.mu.Lock()
-		ses, ok := s.open[ev.CID]
+		ses, ok := l.open[ev.CID]
 		if ok {
-			delete(s.open, ev.CID)
+			delete(l.open, ev.CID)
 			ses.Ended = now().Unix()
 			in, e1 := strconv.ParseInt(ev.Env["bytes_received"], 10, 64)
 			out, e2 := strconv.ParseInt(ev.Env["bytes_sent"], 10, 64)
@@ -257,11 +295,10 @@ func (s *Service) pushDeltaLocked(ses *Session, in, out int64) {
 	}
 }
 
-// ByteCount implements Handler.
-func (s *Service) ByteCount(cid string, in, out int64) {
+func (s *Service) byteCount(l *link, cid string, in, out int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ses, ok := s.open[cid]; ok {
+	if ses, ok := l.open[cid]; ok {
 		s.pushDeltaLocked(ses, in, out)
 	}
 }
@@ -270,8 +307,10 @@ func (s *Service) ByteCount(cid string, in, out int64) {
 func (s *Service) Sessions() (open []Session, ended []Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, ses := range s.open {
-		open = append(open, *ses)
+	for _, l := range s.links {
+		for _, ses := range l.open {
+			open = append(open, *ses)
+		}
 	}
 	sort.Slice(open, func(i, j int) bool { return open[i].Since > open[j].Since })
 	for i := len(s.history) - 1; i >= 0; i-- {
@@ -282,14 +321,26 @@ func (s *Service) Sessions() (open []Session, ended []Session) {
 
 // Disconnect ends every open connection of a client (after a revocation,
 // a disable, a change of how it signs in, or the panel's button).
+// A device is served by one of the two servers; both are asked.
 func (s *Service) Disconnect(clientID string) error {
 	s.mu.Lock()
-	m := s.mgmt
+	ms := []*Mgmt{}
+	for _, l := range s.links {
+		if l.mgmt != nil {
+			ms = append(ms, l.mgmt)
+		}
+	}
 	s.mu.Unlock()
-	if m == nil {
+	if len(ms) == 0 {
 		return errors.New("the VPN server is not reachable: its connections end when it starts again")
 	}
-	return m.KillName(clientID)
+	var first error
+	for _, m := range ms {
+		if err := m.KillName(clientID); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // Locks lists what is locked now ("ip:<address>" or "client:<id>" → until).

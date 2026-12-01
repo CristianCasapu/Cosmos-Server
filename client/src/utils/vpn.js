@@ -19,6 +19,19 @@ export const AUTH_MODES = {
   },
 };
 
+// Kinds of device (plan 57): the modern server, or the compatibility
+// server for OpenVPN 2.3/2.4 (routers' stock firmware).
+export const DEVICE_KINDS = {
+  modern: {
+    label: ['vpn.kind.modern', 'Phone, computer or recent router'],
+    help: ['vpn.kind.modern.help', 'OpenVPN 2.5 or newer: OpenVPN Connect, Tunnelblick, OpenWrt. Its own key keeps the port silent for everyone else.'],
+  },
+  compat: {
+    label: ['vpn.kind.compat', 'Older router (TP-Link, ASUS stock firmware)'],
+    help: ['vpn.kind.compat.help', 'For OpenVPN 2.3 or 2.4, which stays on "Connecting" with a modern profile. It uses a port of its own and a key the older devices share; the port stays silent without it.'],
+  },
+};
+
 export const TRAFFIC_MODES = {
   home: {
     label: ['vpn.traffic.home', 'Home network only'],
@@ -130,8 +143,9 @@ export const bytesText = (n) => {
 };
 
 // forwardText: what to forward by hand when UPnP is off.
-export const forwardText = (settings, lanAddress) =>
-  `UDP ${settings.Port} → ${lanAddress || 'this server'}:${settings.Port}`;
+// port: another of the server's ports (the compatibility server's).
+export const forwardText = (settings, lanAddress, port) =>
+  `UDP ${port || settings.Port} → ${lanAddress || 'this server'}:${port || settings.Port}`;
 
 // stateOf: one word for the server's state.
 export const stateOf = (status) => {

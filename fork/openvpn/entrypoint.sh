@@ -2,6 +2,8 @@
 # Entry point of the cosmos-openvpn image (plan 56). Cosmos writes everything in
 # /etc/openvpn/cosmos (read-only here):
 #   server.conf      OpenVPN's configuration (it names the keys beside it)
+#   server-compat.conf  the compatibility server's, only while Cosmos has a
+#                    device with OpenVPN 2.3/2.4 (plan 57)
 #   firewall.rules   iptables-restore input: the NAT and what each client may reach
 # The image adds nothing of its own: no file in that folder means no start.
 set -eu
@@ -45,4 +47,23 @@ fi
 ip6tables -P FORWARD DROP 2>/dev/null || true
 
 mkdir -p /run/openvpn-mgmt
-exec openvpn --config "$C/server.conf"
+if [ ! -f "$C/server-compat.conf" ]; then
+	exec openvpn --config "$C/server.conf"
+fi
+
+# The compatibility server (plan 57) beside the modern one, for devices with
+# OpenVPN 2.3/2.4. Both run as children of this shell: a stop reaches both,
+# and when one ends the other is stopped too, so the container ends and its
+# restart policy starts the pair again.
+openvpn --config "$C/server.conf" &
+main=$!
+openvpn --config "$C/server-compat.conf" &
+compat=$!
+trap 'kill -TERM "$main" "$compat" 2>/dev/null' TERM INT
+while kill -0 "$main" 2>/dev/null && kill -0 "$compat" 2>/dev/null; do
+	sleep 1
+done
+kill -TERM "$main" "$compat" 2>/dev/null || true
+wait
+echo "cosmos-openvpn: a server ended, stopping both" >&2
+exit 1

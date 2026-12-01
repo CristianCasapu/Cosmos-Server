@@ -4,8 +4,9 @@ package openvpn
 // its own, `cosmos-openvpn`, with the least it needs: NET_ADMIN for the
 // tunnel and its firewall, SETUID/SETGID to become nobody, the tun device,
 // forwarding switched on in its own network namespace only, a read-only root
-// file system and Cosmos's folder read-only. Its UDP port is published on
-// IPv4 only.
+// file system and Cosmos's folder read-only. Its UDP port (and the
+// compatibility server's, while it listens: plan 57) is published on IPv4
+// only.
 
 import (
 	"bytes"
@@ -48,13 +49,24 @@ type Docker interface {
 	client.ImageAPIClient
 }
 
-func hostConfig(s Settings) (*container.HostConfig, nat.PortSet, error) {
-	port, err := nat.NewPort("udp", strconv.Itoa(s.Port))
-	if err != nil {
-		return nil, nil, err
+func hostConfig(st State) (*container.HostConfig, nat.PortSet, error) {
+	s := st.Settings
+	ports := []int{s.Port}
+	// the compatibility server's port only while it listens (plan 57)
+	if CompatActive(s, st.Clients) {
+		ports = append(ports, s.CompatPort)
+	}
+	bindings, exposed := nat.PortMap{}, nat.PortSet{}
+	for _, p := range ports {
+		port, err := nat.NewPort("udp", strconv.Itoa(p))
+		if err != nil {
+			return nil, nil, err
+		}
+		bindings[port] = []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: strconv.Itoa(p)}}
+		exposed[port] = struct{}{}
 	}
 	hc := &container.HostConfig{
-		PortBindings:   nat.PortMap{port: []nat.PortBinding{{HostIP: "0.0.0.0", HostPort: strconv.Itoa(s.Port)}}},
+		PortBindings:   bindings,
 		CapDrop:        []string{"ALL"},
 		CapAdd:         []string{"NET_ADMIN", "SETUID", "SETGID"},
 		SecurityOpt:    []string{"no-new-privileges:true"},
@@ -72,7 +84,7 @@ func hostConfig(s Settings) (*container.HostConfig, nat.PortSet, error) {
 	pids := int64(64)
 	hc.Resources.PidsLimit = &pids
 	hc.Resources.Memory = 128 << 20
-	return hc, nat.PortSet{port: struct{}{}}, nil
+	return hc, exposed, nil
 }
 
 // pull gets the image when it is not there.
@@ -123,7 +135,7 @@ func Recreate(ctx context.Context, d Docker) error {
 	if err := Remove(ctx, d, false); err != nil {
 		return err
 	}
-	hc, ports, err := hostConfig(st.Settings)
+	hc, ports, err := hostConfig(st)
 	if err != nil {
 		return err
 	}

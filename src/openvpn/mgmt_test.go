@@ -240,9 +240,9 @@ func TestServiceOverManagement(t *testing.T) {
 		}
 	}, nil)
 	t.Cleanup(func() { SetHooks(nil, nil, nil) })
-	m, f := startFake(t, s)
+	m, f := startFake(t, linkHandler{s, s.links[0]})
 	s.mu.Lock()
-	s.mgmt = m
+	s.links[0].mgmt = m
 	s.mu.Unlock()
 
 	f.event("CONNECT", "1", "0", map[string]string{"common_name": cert.ID, "untrusted_ip": "198.51.100.1"})
@@ -305,4 +305,46 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("condition not met")
+}
+
+// The two servers (plan 57): a device on the compatibility server is
+// answered, counted and listed like one on the modern server; the same
+// client id on both servers stays two sessions; a disconnection asks both.
+func TestServiceOverTwoServers(t *testing.T) {
+	s, cert, _, _ := setupService(t)
+	pushed := map[string]int64{}
+	var pmu sync.Mutex
+	SetHooks(func(id string, in, out int64) { pmu.Lock(); pushed[id] += in + out; pmu.Unlock() }, nil, nil)
+	t.Cleanup(func() { SetHooks(nil, nil, nil) })
+	m0, f0 := startFake(t, linkHandler{s, s.links[0]})
+	m1, f1 := startFake(t, linkHandler{s, s.links[1]})
+	s.mu.Lock()
+	s.links[0].mgmt, s.links[1].mgmt = m0, m1
+	s.mu.Unlock()
+	if !s.Connected() || !s.CompatConnected() {
+		t.Fatal("not connected")
+	}
+	f1.event("CONNECT", "1", "0", map[string]string{"common_name": cert.ID, "untrusted_ip": "198.51.100.9"})
+	if l := f1.next(); l != "client-auth-nt 1 0" {
+		t.Fatalf("compat server got %q", l)
+	}
+	f0.event("ESTABLISHED", "1", "", map[string]string{"common_name": "other", "untrusted_ip": "198.51.100.1", "ifconfig_pool_remote_ip": "10.8.0.11"})
+	f1.event("ESTABLISHED", "1", "", map[string]string{"common_name": cert.ID, "untrusted_ip": "198.51.100.9", "ifconfig_pool_remote_ip": "10.9.0.10"})
+	waitFor(t, func() bool { o, _ := s.Sessions(); return len(o) == 2 })
+	f1.send(">BYTECOUNT_CLI:1,100,200")
+	waitFor(t, func() bool { pmu.Lock(); defer pmu.Unlock(); return pushed[cert.ID] == 300 })
+	pmu.Lock()
+	if pushed["other"] != 0 {
+		t.Fatal("the compat server's counts went to the modern server's session of the same CID")
+	}
+	pmu.Unlock()
+	if err := s.Disconnect(cert.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l := f0.next(); l != "kill "+cert.ID {
+		t.Fatalf("modern server got %q", l)
+	}
+	if l := f1.next(); l != "kill "+cert.ID {
+		t.Fatalf("compat server got %q", l)
+	}
 }

@@ -306,6 +306,11 @@ type vpnStatus struct {
 	Recent    []openvpn.Session
 	Locks     map[string]int64
 	Exposed   *utils.UPnPAppPort `json:",omitempty"`
+	// the compatibility server (plan 57): listening (a compatible device
+	// exists), its management connection, its router port
+	CompatActive  bool
+	CompatManaged bool
+	ExposedCompat *utils.UPnPAppPort `json:",omitempty"`
 	// ImageReady: this build names a published image (false: install refused)
 	ImageReady bool
 	Proposal   vpnProposal
@@ -344,6 +349,8 @@ func vpnStatusRoute(w http.ResponseWriter, req *http.Request) {
 		cancel()
 	}
 	out.Managed = vpnService.Connected()
+	out.CompatActive = err == nil && openvpn.CompatActive(st.Settings, st.Clients)
+	out.CompatManaged = vpnService.CompatConnected()
 	out.Open, out.Recent = vpnService.Sessions()
 	if len(out.Recent) > 50 {
 		out.Recent = out.Recent[:50]
@@ -360,8 +367,13 @@ func vpnStatusRoute(w http.ResponseWriter, req *http.Request) {
 		out.Clients = append(out.Clients, v)
 	}
 	for _, c := range utils.GetMainConfig().HTTPConfig.UPnP.AppPorts {
-		if c.Container == openvpn.ContainerName {
-			c := c
+		if c.Container != openvpn.ContainerName {
+			continue
+		}
+		c := c
+		if out.Settings.CompatPort != 0 && c.Port == out.Settings.CompatPort {
+			out.ExposedCompat = &c
+		} else {
 			out.Exposed = &c
 		}
 	}
@@ -416,7 +428,91 @@ func vpnApply(set openvpn.Settings, previous *openvpn.State) ([]string, error) {
 	} else if previous != nil && previous.Settings.UPnP {
 		cloudflare.WithdrawPort(openvpn.ContainerName, previous.Settings.Port, "udp")
 	}
+	if st, err := openvpn.Load(); err == nil {
+		warnings = append(warnings, vpnCompatRouter(st, previous != nil && previous.Settings.UPnP)...)
+	}
 	return warnings, nil
+}
+
+// vpnCompatRouter asks the router for the compatibility server's port
+// while it listens and UPnP is on, and gives it back otherwise (plan 57).
+// No name: the main name already points home.
+func vpnCompatRouter(st openvpn.State, wasAsked bool) []string {
+	if st.Settings.CompatPort == 0 {
+		return nil
+	}
+	if st.Settings.UPnP && openvpn.CompatActive(st.Settings, st.Clients) {
+		if err := cloudflare.ExposePort(openvpn.ContainerName, st.Settings.CompatPort, "udp", ""); err != nil {
+			return []string{"the router, for the compatibility port: " + err.Error()}
+		}
+		return nil
+	}
+	for _, c := range utils.GetMainConfig().HTTPConfig.UPnP.AppPorts {
+		if c.Container == openvpn.ContainerName && c.Port == st.Settings.CompatPort {
+			cloudflare.WithdrawPort(openvpn.ContainerName, st.Settings.CompatPort, "udp")
+		}
+	}
+	return nil
+}
+
+// vpnCompatChanged follows a change of the devices: when the compatibility
+// server starts or stops listening the container is made again (its ports
+// and its second server), else the firewall is loaded again.
+func vpnCompatChanged(wasActive bool) []string {
+	st, err := openvpn.Load()
+	if err != nil {
+		return []string{err.Error()}
+	}
+	if openvpn.CompatActive(st.Settings, st.Clients) == wasActive {
+		return vpnFirewall()
+	}
+	d, err := vpnDocker()
+	if err != nil {
+		return []string{err.Error()}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	warnings := []string{}
+	if err := openvpn.Recreate(ctx, d); err != nil {
+		warnings = append(warnings, err.Error())
+	}
+	return append(warnings, vpnCompatRouter(st, true)...)
+}
+
+// vpnCompatSetup gives the compatibility server its port and network the
+// first time a compatible device is added (plan 57).
+func vpnCompatSetup() error {
+	st, err := openvpn.Load()
+	if err != nil {
+		return err
+	}
+	if st.Settings.CompatPort != 0 {
+		_, err := openvpn.EnsureCompat(0, "")
+		return err
+	}
+	port := 0
+	for i := 0; i < 50 && port == 0; i++ {
+		p := 20000 + rand.Intn(41000)
+		if p != st.Settings.Port && vpnPortFree(p, 0) {
+			port = p
+		}
+	}
+	if port == 0 {
+		return errors.New("no free port was found for the compatibility server")
+	}
+	used := vpnUsedNetworks()
+	used = append(used, netip.MustParsePrefix(st.Settings.Subnet))
+	for _, h := range st.Settings.Home {
+		if p, err := netip.ParsePrefix(h); err == nil {
+			used = append(used, p)
+		}
+	}
+	subnet := openvpn.ProposeSubnet(used)
+	if subnet == "" {
+		return errors.New("no free network was found for the compatibility server")
+	}
+	_, err = openvpn.EnsureCompat(port, subnet)
+	return err
 }
 
 type vpnSettingsRequest struct {
@@ -563,6 +659,9 @@ func vpnUninstallRoute(w http.ResponseWriter, req *http.Request) {
 	if st.Settings.Port != 0 {
 		cloudflare.WithdrawPort(openvpn.ContainerName, st.Settings.Port, "udp")
 	}
+	if st.Settings.CompatPort != 0 {
+		cloudflare.WithdrawPort(openvpn.ContainerName, st.Settings.CompatPort, "udp")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := openvpn.Remove(ctx, d, true); err != nil {
@@ -676,6 +775,8 @@ type vpnClientRequest struct {
 	Auth     string
 	Traffic  string
 	Disabled bool `json:",omitempty"`
+	// Compat: an older device (OpenVPN 2.3/2.4), only when adding (plan 57)
+	Compat bool `json:",omitempty"`
 }
 
 // vpnFirewall loads the rules again after a change of the clients; a
@@ -695,7 +796,7 @@ func vpnFirewall() []string {
 
 // vpnClientAddRoute godoc
 // @Summary VPN: add a client
-// @Description Makes a device's certificate and keys. Auth is cert (the certificate only, for routers), password (and the Cosmos user's password) or password-2fa (and the user's 2FA code); Traffic is home (the home networks only) or all.
+// @Description Makes a device's certificate and keys. Auth is cert (the certificate only, for routers), password (and the Cosmos user's password) or password-2fa (and the user's 2FA code); Traffic is home (the home networks only) or all. Compat makes a device for the compatibility server (OpenVPN 2.3/2.4, such as routers' stock firmware): the first one sets that server up on a port of its own and restarts the VPN.
 // @Tags vpn
 // @Accept json
 // @Produce json
@@ -722,13 +823,25 @@ func vpnClientAddRoute(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	c, err := openvpn.AddClient(openvpn.NewClient{Name: strings.TrimSpace(r.Name), User: r.User, Auth: r.Auth, Traffic: r.Traffic}, vpnUserExists)
+	before, err := openvpn.Load()
 	if err != nil {
 		vpnRefuse(w, err)
 		return
 	}
-	utils.AuditSecurity(req, utils.SecVPNChanged, c.Name, "action", "client.add", "auth", c.Auth, "traffic", c.Traffic)
-	vpnAnswer(w, map[string]any{"client": c, "warnings": vpnFirewall()})
+	wasActive := openvpn.CompatActive(before.Settings, before.Clients)
+	if r.Compat {
+		if err := vpnCompatSetup(); err != nil {
+			vpnRefuse(w, err)
+			return
+		}
+	}
+	c, err := openvpn.AddClient(openvpn.NewClient{Name: strings.TrimSpace(r.Name), User: r.User, Auth: r.Auth, Traffic: r.Traffic, Compat: r.Compat}, vpnUserExists)
+	if err != nil {
+		vpnRefuse(w, err)
+		return
+	}
+	utils.AuditSecurity(req, utils.SecVPNChanged, c.Name, "action", "client.add", "auth", c.Auth, "traffic", c.Traffic, "compat", strconv.FormatBool(c.Compat))
+	vpnAnswer(w, map[string]any{"client": c, "warnings": vpnCompatChanged(wasActive)})
 }
 
 // vpnClientEditRoute godoc
@@ -814,12 +927,18 @@ func vpnClientRevokeRoute(w http.ResponseWriter, req *http.Request) {
 	if !vpnRead(w, req, utils.PERM_ADMIN, &r) {
 		return
 	}
+	before, err := openvpn.Load()
+	if err != nil {
+		vpnRefuse(w, err)
+		return
+	}
+	wasActive := openvpn.CompatActive(before.Settings, before.Clients)
 	c, err := openvpn.Revoke(r.ID)
 	if err != nil {
 		vpnRefuse(w, err)
 		return
 	}
-	warnings := vpnFirewall()
+	warnings := vpnCompatChanged(wasActive)
 	if err := vpnService.Disconnect(c.ID); err != nil {
 		warnings = append(warnings, err.Error())
 	}

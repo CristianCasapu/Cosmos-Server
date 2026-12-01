@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  AUTH_MODES, TRAFFIC_MODES, bytesText, formOf, isIPv4, lockLabel, problemsOf, settingsOf, stateOf,
+  AUTH_MODES, DEVICE_KINDS, TRAFFIC_MODES, bytesText, formOf, forwardText, isIPv4, lockLabel, problemsOf, settingsOf, stateOf,
 } from './vpn.js';
 
 const good = { port: '40123', hostname: 'vpn.example.org', subnet: '10.8.0.0/24', home: '192.168.1.0/24', dns: '192.168.1.1', upnp: true };
@@ -52,7 +52,7 @@ test('the state in one word', () => {
 test('every text of the page and of this module is in the English translation file, word for word', () => {
   const en = JSON.parse(readFileSync(new URL('./locales/en/translation.json', import.meta.url), 'utf8'));
   const pairs = [];
-  for (const group of [AUTH_MODES, TRAFFIC_MODES]) {
+  for (const group of [AUTH_MODES, DEVICE_KINDS, TRAFFIC_MODES]) {
     for (const mode of Object.values(group)) pairs.push(mode.label, mode.help);
   }
   const page = readFileSync(new URL('../pages/vpn/index.jsx', import.meta.url), 'utf8')
@@ -63,4 +63,10 @@ test('every text of the page and of this module is in the English translation fi
   for (const [key, english] of pairs) {
     assert.equal(en[key], english, key);
   }
+});
+
+test('the forward to make by hand names the compatibility port when asked (plan 57)', () => {
+  const s = { Port: 40123, CompatPort: 41234 };
+  assert.equal(forwardText(s, '192.168.1.5'), 'UDP 40123 → 192.168.1.5:40123');
+  assert.equal(forwardText(s, '', s.CompatPort), 'UDP 41234 → this server:41234');
 });

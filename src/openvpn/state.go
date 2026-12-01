@@ -8,6 +8,8 @@ package openvpn
 //     server/                      0755  mounted read-only into the container
 //       server.conf ca.crt server.crt crl.pem firewall.rules ccd/<id>    0644
 //       server.key tc2-server.key                                         0600
+//       server-compat.conf ccd-compat/<id> 0644, ta.key 0600: only while a
+//       compatible device exists (plan 57)
 //     mgmt/                        0700  mounted into the container: the management socket
 //
 // state.json is the truth; server/ is written from it at every change.
@@ -28,6 +30,7 @@ type Keys struct {
 	TC2Server  string             // tls-crypt-v2 server key
 	ClientCert map[string]KeyPair `json:",omitempty"` // by client id
 	ClientTC2  map[string]string  `json:",omitempty"` // tls-crypt-v2 client keys
+	TLSAuth    string             `json:",omitempty"` // the compatibility server's tls-auth key (plan 57)
 }
 
 // State is state.json.
@@ -55,6 +58,9 @@ func stateFile() string      { return filepath.Join(baseDir, "state.json") }
 func serverDir() string      { return filepath.Join(baseDir, "server") }
 func mgmtDir() string        { return filepath.Join(baseDir, "mgmt") }
 func HostMgmtSocket() string { return filepath.Join(mgmtDir(), "mgmt.sock") }
+
+// HostMgmtSocketCompat is the compatibility server's (plan 57).
+func HostMgmtSocketCompat() string { return filepath.Join(mgmtDir(), "mgmt-compat.sock") }
 
 // errNoState: the VPN was never configured.
 var errNoState = errors.New("the VPN is not configured")
@@ -175,8 +181,12 @@ type serverFile struct {
 
 // serverFiles is what server/ must hold; nil before the keys exist.
 type serverFiles struct {
-	files []serverFile
-	ccd   map[string]string
+	files     []serverFile
+	ccd       map[string]string
+	ccdCompat map[string]string
+	// compat: the compatibility server's files are written; otherwise
+	// they are removed, and the container starts the modern server only
+	compat bool
 }
 
 // renderServerFiles makes server/'s content from the state, checking every
@@ -197,7 +207,7 @@ func renderServerFiles(s State) (*serverFiles, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &serverFiles{ccd: map[string]string{}, files: []serverFile{
+	out := &serverFiles{ccd: map[string]string{}, ccdCompat: map[string]string{}, files: []serverFile{
 		{"server.conf", conf, 0o644},
 		{"ca.crt", s.Keys.CA.Cert, 0o644},
 		{"server.crt", s.Keys.Server.Cert, 0o644},
@@ -206,6 +216,17 @@ func renderServerFiles(s State) (*serverFiles, error) {
 		{"crl.pem", crl, 0o644},
 		{"firewall.rules", rules, 0o644},
 	}}
+	if CompatActive(s.Settings, s.Clients) {
+		conf, err := ServerCompatConf(s.Settings)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkTLSAuth(s.Keys.TLSAuth); err != nil {
+			return nil, err
+		}
+		out.compat = true
+		out.files = append(out.files, serverFile{"server-compat.conf", conf, 0o644}, serverFile{"ta.key", s.Keys.TLSAuth, 0o600})
+	}
 	for _, c := range s.Clients {
 		if c.Revoked != 0 || c.Disabled {
 			continue
@@ -214,7 +235,11 @@ func renderServerFiles(s State) (*serverFiles, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.ccd[c.ID] = text
+		if c.Compat {
+			out.ccdCompat[c.ID] = text
+		} else {
+			out.ccd[c.ID] = text
+		}
 	}
 	return out, nil
 }
@@ -227,8 +252,7 @@ func writeServerFilesLocked(sf *serverFiles) error {
 		return nil
 	}
 	dir := serverDir()
-	ccd := filepath.Join(dir, "ccd")
-	for _, d := range []string{dir, ccd} {
+	for _, d := range []string{dir, filepath.Join(dir, "ccd"), filepath.Join(dir, "ccd-compat")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}
@@ -244,9 +268,22 @@ func writeServerFilesLocked(sf *serverFiles) error {
 			return err
 		}
 	}
-	wanted := map[string]bool{}
-	for id, text := range sf.ccd {
-		wanted[id] = true
+	if !sf.compat {
+		for _, name := range []string{"server-compat.conf", "ta.key"} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	if err := syncCCD(filepath.Join(dir, "ccd"), sf.ccd); err != nil {
+		return err
+	}
+	return syncCCD(filepath.Join(dir, "ccd-compat"), sf.ccdCompat)
+}
+
+// syncCCD writes the wanted client files and removes the others.
+func syncCCD(ccd string, want map[string]string) error {
+	for id, text := range want {
 		if err := writeAtomic(filepath.Join(ccd, id), []byte(text), 0o644); err != nil {
 			return err
 		}
@@ -256,7 +293,7 @@ func writeServerFilesLocked(sf *serverFiles) error {
 		return err
 	}
 	for _, e := range entries {
-		if !wanted[e.Name()] {
+		if _, ok := want[e.Name()]; !ok {
 			if err := os.Remove(filepath.Join(ccd, e.Name())); err != nil {
 				return err
 			}

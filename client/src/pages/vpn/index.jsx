@@ -25,7 +25,7 @@ import { PERM_ADMIN } from '../../utils/permissions';
 import PlotComponent from '../dashboard/components/plot';
 import { formatDate } from '../dashboard/components/utils';
 import {
-  AUTH_MODES, TRAFFIC_MODES, bytesText, formOf, forwardText, lockLabel, problemsOf, settingsOf, stateOf,
+  AUTH_MODES, DEVICE_KINDS, TRAFFIC_MODES, bytesText, formOf, forwardText, lockLabel, problemsOf, settingsOf, stateOf,
 } from '../../utils/vpn';
 
 const POLL_EVERY = 5000;
@@ -99,18 +99,18 @@ const SettingsFields = ({ form, setForm, proposal, problems, tr, t, lockedSubnet
   </Stack>;
 };
 
-const ClientDialog = ({ open, onClose, onSaved, client, users, tr, t }) => {
-  const [form, setForm] = React.useState({ Name: '', User: '', Auth: 'password-2fa', Traffic: 'home', Disabled: false });
+const ClientDialog = ({ open, onClose, onSaved, client, users, compatActive, tr, t }) => {
+  const [form, setForm] = React.useState({ Name: '', User: '', Auth: 'password-2fa', Traffic: 'home', Disabled: false, Compat: false });
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   React.useEffect(() => {
     if (!open) return;
     setError('');
     if (client) {
-      setForm({ ID: client.ID, Name: client.Name, User: client.User || '', Auth: client.Auth, Traffic: client.Traffic, Disabled: !!client.Disabled });
+      setForm({ ID: client.ID, Name: client.Name, User: client.User || '', Auth: client.Auth, Traffic: client.Traffic, Disabled: !!client.Disabled, Compat: !!client.Compat });
     } else {
       const first = (users || [])[0];
-      setForm({ Name: '', User: first ? first.Nickname : '', Auth: first && first.Has2FA ? 'password-2fa' : 'password', Traffic: 'home', Disabled: false });
+      setForm({ Name: '', User: first ? first.Nickname : '', Auth: first && first.Has2FA ? 'password-2fa' : 'password', Traffic: 'home', Disabled: false, Compat: false });
     }
   }, [open, client]);
   const user = (users || []).find((u) => u.Nickname === form.User);
@@ -129,6 +129,21 @@ const ClientDialog = ({ open, onClose, onSaved, client, users, tr, t }) => {
       <Stack spacing={2} sx={{ mt: 1 }}>
         <TextField label={t('vpn.client.name', 'Name of the device')} value={form.Name} onChange={(e) => setForm({ ...form, Name: e.target.value })}
           helperText={t('vpn.client.name.help', 'For you only, such as "Phone of Ana" or "Router at the cottage".')} fullWidth autoFocus />
+        {!client && <FormControl>
+          <Typography variant="subtitle1">{t('vpn.client.kind', 'Kind of device')}</Typography>
+          <RadioGroup value={form.Compat ? 'compat' : 'modern'} onChange={(e) => setForm({ ...form, Compat: e.target.value === 'compat' })}>
+            {Object.entries(DEVICE_KINDS).map(([value, kind]) => (
+              <FormControlLabel key={value} value={value} control={<Radio />}
+                label={<Box><Typography>{tr(kind.label)}</Typography><Typography variant="caption" color="text.secondary">{tr(kind.help)}</Typography></Box>} />
+            ))}
+          </RadioGroup>
+        </FormControl>}
+        {!client && form.Compat && !compatActive && <Alert severity="info">
+          {t('vpn.client.compatFirst', 'The first older device starts the compatibility server on a port of its own (asked of the router with UPnP): the VPN server restarts once and connected devices reconnect by themselves.')}
+        </Alert>}
+        {client && client.Compat && <Typography variant="body2" color="text.secondary">
+          {tr(DEVICE_KINDS.compat.label)}: {t('vpn.client.compatKept', 'the kind of a device stays; for the other kind, add a new device.')}
+        </Typography>}
         <FormControl>
           <Typography variant="subtitle1">{t('vpn.client.auth', 'How it signs in')}</Typography>
           <RadioGroup value={form.Auth} onChange={(e) => setForm({ ...form, Auth: e.target.value })}>
@@ -320,6 +335,9 @@ const VpnPage = () => {
               <Typography><strong>{t('vpn.server.address', 'Address')}:</strong> <span style={{ overflowWrap: 'anywhere' }}>{status.Settings.Hostname}</span>, UDP {status.Settings.Port}</Typography>
               <Typography><strong>{t('vpn.server.tunnel', 'Tunnel network')}:</strong> {status.Settings.Subnet}</Typography>
               <Typography><strong>{t('vpn.server.home', 'Home networks')}:</strong> {(status.Settings.Home || []).join(', ') || '—'}</Typography>
+              {status.CompatActive && <Typography>
+                <strong>{t('vpn.server.compat', 'Older devices')}:</strong> UDP {status.Settings.CompatPort}, {status.Settings.CompatSubnet}
+              </Typography>}
               <Typography><strong>{t('vpn.server.image', 'Image')}:</strong> <span style={{ overflowWrap: 'anywhere' }}>{status.Container.Image || '—'}</span></Typography>
             </Stack>
           </Grid>
@@ -333,6 +351,15 @@ const VpnPage = () => {
               </Alert>}
               {!status.Settings.UPnP && <Alert severity="info">
                 {t('vpn.server.forwardByHand', 'Forward this in the router: {{rule}}.', { rule: forwardText(status.Settings) })}
+              </Alert>}
+              {status.CompatActive && status.Settings.UPnP && status.ExposedCompat && <Alert severity="success">
+                {t('vpn.server.compatForwarded', 'The router is asked to forward UDP {{port}} to this server, for the older devices.', { port: status.ExposedCompat.AssignedPort || status.ExposedCompat.ExternalPort || status.Settings.CompatPort })}
+              </Alert>}
+              {status.CompatActive && status.Settings.UPnP && !status.ExposedCompat && <Alert severity="warning">
+                {t('vpn.server.compatNotForwarded', 'The router has not been asked for the older devices\' port yet: save the settings again, or forward it by hand.')}
+              </Alert>}
+              {status.CompatActive && !status.Settings.UPnP && <Alert severity="info">
+                {t('vpn.server.compatForwardByHand', 'For the older devices, forward this too: {{rule}}.', { rule: forwardText(status.Settings, '', status.Settings.CompatPort) })}
               </Alert>}
               {state === 'stopped' && <Alert severity="error">{t('vpn.server.stoppedHelp', 'The container is stopped: restart it, and look at its log if it stops again.')}</Alert>}
             </Stack>
@@ -382,7 +409,10 @@ const VpnPage = () => {
               title: t('vpn.clients.name', 'Device'),
               search: (c) => c.Name + ' ' + (c.User || ''),
               field: (c) => <Stack spacing={0.5}>
-                <strong style={{ overflowWrap: 'anywhere', textDecoration: c.Revoked ? 'line-through' : 'none' }}>{c.Name}</strong>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong style={{ overflowWrap: 'anywhere', textDecoration: c.Revoked ? 'line-through' : 'none' }}>{c.Name}</strong>
+                  {c.Compat && <Tooltip title={tr(DEVICE_KINDS.compat.help)}><Chip size="small" variant="outlined" label={t('vpn.clients.compat', 'Older router')} /></Tooltip>}
+                </Stack>
                 <Typography variant="caption" color="text.secondary">{c.Address}{c.User ? ' · ' + c.User : ''}</Typography>
               </Stack>,
             },
@@ -474,7 +504,7 @@ const VpnPage = () => {
     </Dialog>
 
     <ClientDialog open={!!clientDialog} client={clientDialog && clientDialog.client} users={status && status.Proposal && status.Proposal.Users}
-      tr={tr} t={t} onClose={() => setClientDialog(null)}
+      compatActive={!!(status && status.CompatActive)} tr={tr} t={t} onClose={() => setClientDialog(null)}
       onSaved={(data, isNew) => {
         setClientDialog(null);
         setMessage({ severity: 'success', text: isNew ? t('vpn.client.added', 'Added. Download its profile and import it on the device.') : t('vpn.done', 'Done.') });
