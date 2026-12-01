@@ -145,6 +145,10 @@ func TestEndToEnd(t *testing.T) {
 	if dir == "" || img == "" {
 		t.Skip("COSMOS_OVPN_E2E_DIR and COSMOS_OVPN_E2E_IMAGE not set")
 	}
+	next, broken := os.Getenv("COSMOS_OVPN_E2E_NEXT"), os.Getenv("COSMOS_OVPN_E2E_BROKEN")
+	if next == "" || broken == "" {
+		t.Fatal("COSMOS_OVPN_E2E_NEXT and COSMOS_OVPN_E2E_BROKEN (the update test's images) not set")
+	}
 	olds := strings.Fields(os.Getenv("COSMOS_OVPN_E2E_OLD"))
 	if len(olds) == 0 {
 		t.Fatal("COSMOS_OVPN_E2E_OLD (the older clients' images) not set")
@@ -499,6 +503,73 @@ func TestEndToEnd(t *testing.T) {
 		if code != 0 || strings.TrimSpace(out) != "0" {
 			t.Fatalf("the compatibility server answered a probe without the key: %q", out)
 		}
+	})
+	// plan 58: a newer image is seen, told, applied; a broken one is put back
+	t.Run("update: a newer image is applied, a broken one is undone", func(t *testing.T) {
+		upd := NewUpdater(svc)
+		upd.Wait, upd.Settle = 60*time.Second, time.Second
+		first := Image
+		seen := func(kind string) bool {
+			nmu.Lock()
+			defer nmu.Unlock()
+			for _, n := range notes {
+				if n == kind {
+					return true
+				}
+			}
+			return false
+		}
+		if p, err := upd.Check(ctx, d); err != nil || p != nil {
+			t.Fatalf("an update is pending with the same image: %v %+v", err, p)
+		}
+		Image = next
+		p, err := upd.Check(ctx, d)
+		if err != nil || p == nil {
+			t.Fatalf("the newer image was not seen: %v", err)
+		}
+		if p.ToAbout.OpenVPN != "2.6.99" || p.FromAbout.OpenVPN == "" || !strings.Contains(p.Changes, "Version 2.6.99") || strings.Contains(p.Changes, "Version "+p.FromAbout.OpenVPN+"\n") {
+			t.Fatalf("what it brings: %+v\n%s", p.ToAbout, p.Changes)
+		}
+		extra := false
+		for _, c := range p.Packages {
+			extra = extra || (c.Name == "e2e-extra" && c.From == "" && c.To == "1.0-r0")
+		}
+		if !extra || !seen("vpn.update.available") {
+			t.Fatalf("packages %+v, available told %v", p.Packages, seen("vpn.update.available"))
+		}
+		res, err := upd.Apply(ctx, d, true)
+		if err != nil || !res.OK {
+			t.Fatalf("the update failed: %v %+v%s", err, res, serverTail())
+		}
+		if running, _ := RunningImage(ctx, d); running != next {
+			t.Fatalf("running %s after the update", running)
+		}
+		if st, _ := Load(); st.Update != nil || st.LastUpdate == nil || !st.LastUpdate.OK || st.LastUpdate.ToVersion != "2.6.99" {
+			t.Fatalf("state after the update: %+v %+v", st.Update, st.LastUpdate)
+		}
+		waitFor2(t, 20*time.Second, "the applied update to be told", func() bool { return seen("vpn.update.applied") })
+
+		Image = broken
+		if p, err := upd.Check(ctx, d); err != nil || p == nil {
+			t.Fatalf("the broken image was not seen: %v", err)
+		}
+		res, err = upd.Apply(ctx, d, false)
+		if err == nil || res.OK || !res.BackOnBefore {
+			t.Fatalf("a broken image was kept: %v %+v", err, res)
+		}
+		if running, _ := RunningImage(ctx, d); running != next {
+			t.Fatalf("running %s after the failed update, want the one before", running)
+		}
+		if !svc.UpSince(time.Now().Add(-2*time.Minute), true) {
+			t.Fatal("the servers before do not answer after going back")
+		}
+		if st, _ := Load(); st.Update == nil || !st.Update.FailedOnce || st.LastUpdate == nil || st.LastUpdate.OK {
+			t.Fatalf("state after the failure: %+v %+v", st.Update, st.LastUpdate)
+		}
+		if !seen("vpn.update.failed") {
+			t.Fatal("the failure was not told")
+		}
+		Image = first
 	})
 	t.Run("container hardening", func(t *testing.T) {
 		info, _ := d.ContainerInspect(ctx, ContainerName)

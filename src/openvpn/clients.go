@@ -86,6 +86,10 @@ func Configure(set Settings) (State, error) {
 		// and network (plan 57): they stay as they are
 		next := set
 		next.CompatPort, next.CompatSubnet = s.Settings.CompatPort, s.Settings.CompatSubnet
+		// a form without the update hour keeps the one set (plan 58)
+		if next.UpdateHour == nil {
+			next.UpdateHour = s.Settings.UpdateHour
+		}
 		if err := next.Validate(); err != nil {
 			return err
 		}

@@ -42,6 +42,10 @@ type State struct {
 	// Installed: the container was created at least once (the panel shows
 	// the server, not the install card).
 	Installed bool
+	// Update: a newer image of the server waits to be applied; LastUpdate:
+	// how the last application went (plan 58).
+	Update     *PendingUpdate `json:",omitempty"`
+	LastUpdate *UpdateResult  `json:",omitempty"`
 }
 
 const stateVersion = 1

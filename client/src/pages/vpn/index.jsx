@@ -25,7 +25,8 @@ import { PERM_ADMIN } from '../../utils/permissions';
 import PlotComponent from '../dashboard/components/plot';
 import { formatDate } from '../dashboard/components/utils';
 import {
-  AUTH_MODES, DEVICE_KINDS, TRAFFIC_MODES, bytesText, formOf, forwardText, lockLabel, problemsOf, settingsOf, stateOf,
+  AUTH_MODES, DEFAULT_UPDATE_HOUR, DEVICE_KINDS, TRAFFIC_MODES, bytesText, formOf, forwardText, hourText, lockLabel, packageText, problemsOf,
+  settingsOf, stateOf,
 } from '../../utils/vpn';
 
 const POLL_EVERY = 5000;
@@ -52,6 +53,85 @@ const saveFile = (name, text) => {
 };
 
 // The settings form: the same fields for the install and for a change.
+// HourField: the hour at which a new image of the server is applied by itself (plan 58).
+const HourField = ({ value, onChange, t }) => <FormControl fullWidth>
+  <InputLabel>{t('vpn.form.hour', 'Updates of the VPN server applied at')}</InputLabel>
+  <Select data-vpn-hour value={Number.isInteger(value) ? value : DEFAULT_UPDATE_HOUR} label={t('vpn.form.hour', 'Updates of the VPN server applied at')}
+    onChange={(e) => onChange(Number(e.target.value))}>
+    {Array.from({ length: 24 }, (_, h) => <MenuItem key={h} value={h}>{hourText(h)}</MenuItem>)}
+  </Select>
+  <FormHelperText>{t('vpn.form.hour.help', 'When Cosmos brings a newer OpenVPN, it is applied by itself at this hour (devices reconnect within seconds), or at once from the Update card.')}</FormHelperText>
+</FormControl>;
+
+// UpdateCard: a newer image of the server waits (plan 58): what it brings,
+// when it is applied, and the button to apply it now.
+const UpdateCard = ({ status, busy, run, focused, cardRef, t }) => {
+  const u = status.Update;
+  const last = status.LastUpdate;
+  const from = u.FromAbout || {};
+  const to = u.ToAbout || {};
+  const hour = Number.isInteger(status.Settings.UpdateHour) ? status.Settings.UpdateHour : DEFAULT_UPDATE_HOUR;
+  const setHour = (h) => run('hour', () => API.vpn.settings({ ...settingsOf(formOf(status.Settings)), UpdateHour: h }));
+  const changes = (u.Packages || []);
+  return <Box ref={cardRef} id="vpn-update" sx={focused ? { borderRadius: 2, outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4 } : {}}>
+    <MainCard title={t('vpn.update.title', 'Update')}>
+      <Stack spacing={2}>
+        <Typography>
+          <strong>OpenVPN:</strong> {from.OpenVPN || t('vpn.update.unknown', 'not known')} → {to.OpenVPN}
+          {(from.Alpine || to.Alpine) && <> · <strong>Alpine:</strong> {from.Alpine || t('vpn.update.unknown', 'not known')} → {to.Alpine}</>}
+        </Typography>
+        {u.FailedOnce && last && !last.OK && <Alert severity="error">
+          {t('vpn.update.failedOnce', 'The last try failed ({{reason}}) and the server runs the version before. It is not tried again by itself: try it now when you are ready.', { reason: last.Reason })}
+        </Alert>}
+        {!u.FailedOnce && <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+          <Typography>{t('vpn.update.when', 'Applied by itself at')}</Typography>
+          <Box sx={{ minWidth: 140 }}>
+            <PermissionGuard permission={PERM_ADMIN}>
+              <Select size="small" data-vpn-update-hour value={hour} disabled={!!busy} onChange={(e) => setHour(Number(e.target.value))}>
+                {Array.from({ length: 24 }, (_, h) => <MenuItem key={h} value={h}>{hourText(h)}</MenuItem>)}
+              </Select>
+            </PermissionGuard>
+          </Box>
+        </Stack>}
+        <Box>
+          <PermissionGuard permission={PERM_ADMIN}>
+            <Button data-vpn-update-now variant="contained" startIcon={<CloudDownloadOutlined />} loading={busy === 'update'} disabled={!!busy && busy !== 'update'}
+              onClick={() => run('update', () => API.vpn.update())}>
+              {t('vpn.update.now', 'Update now')}
+            </Button>
+          </PermissionGuard>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+            {t('vpn.update.how', 'The server is made again from the new image; devices reconnect by themselves within seconds. If it does not answer within 90 seconds, the version before is put back. The result is also sent as a notification.')}
+          </Typography>
+        </Box>
+        <Accordion disableGutters variant="outlined" defaultExpanded={focused}>
+          <AccordionSummary expandIcon={<DownOutlined />}>
+            <Typography>{t('vpn.update.changes', 'What OpenVPN changed')}</Typography>
+          </AccordionSummary>
+          <AccordionDetails>
+            {u.Changes ? <Box component="pre" data-vpn-update-changes sx={{ m: 0, maxHeight: 320, overflow: 'auto', fontSize: '0.75rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{u.Changes}</Box>
+              : <Typography color="text.secondary">{t('vpn.update.noChanges', 'This update does not change OpenVPN itself: it brings the system\'s fixes listed below.')}</Typography>}
+            {to.OpenVPN && <Typography variant="body2" sx={{ mt: 1 }}>
+              <a href={'https://github.com/OpenVPN/openvpn/releases/tag/v' + encodeURIComponent(to.OpenVPN)} target="_blank" rel="noopener noreferrer">
+                {t('vpn.update.release', 'OpenVPN {{version}} on GitHub', { version: to.OpenVPN })}
+              </a>
+            </Typography>}
+          </AccordionDetails>
+        </Accordion>
+        <Accordion disableGutters variant="outlined">
+          <AccordionSummary expandIcon={<DownOutlined />}>
+            <Typography>{t('vpn.update.packages', 'Packages that change ({{count}})', { count: changes.length })}</Typography>
+          </AccordionSummary>
+          <AccordionDetails>
+            {changes.length === 0 ? <Typography color="text.secondary">{t('vpn.update.noPackages', 'No package changes.')}</Typography>
+              : <Box component="ul" sx={{ m: 0, pl: 2 }}>{changes.map((p) => <li key={p.Name} style={{ overflowWrap: 'anywhere' }}>{packageText(p)}</li>)}</Box>}
+          </AccordionDetails>
+        </Accordion>
+      </Stack>
+    </MainCard>
+  </Box>;
+};
+
 const SettingsFields = ({ form, setForm, proposal, problems, tr, t, lockedSubnet }) => {
   const sources = (proposal && proposal.Sources) || {};
   const field = (name, key, label, help, extra = {}) => (
@@ -77,6 +157,7 @@ const SettingsFields = ({ form, setForm, proposal, problems, tr, t, lockedSubnet
       control={<Switch checked={!!form.upnp} onChange={(e) => setForm({ ...form, upnp: e.target.checked })} />}
       label={t('vpn.form.upnp', 'Ask the router to forward the port (UPnP) and publish the name')}
     />
+    <HourField value={form.hour} onChange={(hour) => setForm({ ...form, hour })} t={t} />
     {proposal && !proposal.UPnPOn && form.upnp && <Alert severity="warning">
       {t('vpn.form.upnpOff', 'UPnP is switched off in Configuration > Internet: switch it on there, or forward the port by hand in the router.')}
     </Alert>}
@@ -234,7 +315,7 @@ const Traffic = ({ clients, t }) => {
   </MainCard>;
 };
 
-const VpnPage = () => {
+const VpnPage = ({ focus }) => {
   const { t } = useTranslation();
   const tr = (entry) => t(entry[0], entry[1], entry[2] || {});
   const [status, setStatus] = React.useState(null);
@@ -248,6 +329,9 @@ const VpnPage = () => {
   const [uninstallOpen, setUninstallOpen] = React.useState(false);
   const [forget, setForget] = React.useState('');
   const [logs, setLogs] = React.useState(null);
+  // plan 58: /cosmos-ui/vpn/update (an update's notification) scrolls to the Update card once
+  const updateRef = React.useRef(null);
+  const [focused, setFocused] = React.useState(false);
   // the buttons of a device's row: small on a desktop; on a phone the skin
   // gives normal buttons the 44 px a finger needs (it keeps small ones at 30)
   const rowSize = useMediaQuery((theme) => theme.breakpoints.up('md')) ? 'small' : 'medium';
@@ -259,6 +343,12 @@ const VpnPage = () => {
       setForm((f) => f || formOf(res.data.Installed ? res.data.Settings : res.data.Proposal.Settings));
     })
     .catch((e) => setLoadError((e && e.message) || t('vpn.loadFailed', 'The state of the VPN could not be read.')));
+
+  React.useEffect(() => {
+    if (focus !== 'update' || focused || !status || !updateRef.current) return;
+    setFocused(true);
+    updateRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [focus, status, focused]);
 
   React.useEffect(() => {
     refresh();
@@ -326,6 +416,13 @@ const VpnPage = () => {
         </Box>
       </Stack>
     </MainCard>}
+
+    {status && status.Installed && focus === 'update' && !status.Update && <Alert severity={status.LastUpdate && !status.LastUpdate.OK ? 'error' : 'info'}>
+      {!status.LastUpdate ? t('vpn.update.none', 'No update is waiting: the VPN server runs the newest image this Cosmos has.')
+        : status.LastUpdate.OK ? t('vpn.update.lastOk', 'No update is waiting. The last one, on {{date}}, brought OpenVPN {{version}}.', { date: dayjs.unix(status.LastUpdate.At).format('L LT'), version: status.LastUpdate.ToVersion })
+          : t('vpn.update.lastFailed', 'The last update, on {{date}}, failed: {{reason}}', { date: dayjs.unix(status.LastUpdate.At).format('L LT'), reason: status.LastUpdate.Reason })}
+    </Alert>}
+    {status && status.Installed && status.Update && <UpdateCard status={status} busy={busy} run={run} focused={focus === 'update'} cardRef={updateRef} t={t} />}
 
     {status && status.Installed && <>
       <MainCard title={t('vpn.server.title', 'Server')}>

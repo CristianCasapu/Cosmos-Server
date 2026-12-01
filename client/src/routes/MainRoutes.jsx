@@ -240,6 +240,7 @@ const MainRoutes = {
         },
         { path: '/cosmos-ui/security-audit', element: <SecurityAuditPage /> }, // Fork addition: the audit page
         { path: '/cosmos-ui/vpn', element: <VpnPage /> }, // Fork addition (plan 56): the VPN
+        { path: '/cosmos-ui/vpn/update', element: <VpnPage focus="update" /> }, // Fork addition (plan 58): an update's link
         // Fork addition: the notifications page and one notification in full (by number, or by the reference a Telegram message carries)
         { path: '/cosmos-ui/notifications', element: <NotificationsPage /> },
         { path: '/cosmos-ui/notifications/r/:ref', element: <NotificationDetails /> },

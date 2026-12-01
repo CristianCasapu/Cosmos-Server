@@ -122,11 +122,17 @@ func Recreate(ctx context.Context, d Docker) error {
 	if !ImagePublished() {
 		return errors.New("the VPN's image is not published yet: this build of Cosmos cannot install the VPN")
 	}
+	return RecreateWith(ctx, d, Image)
+}
+
+// RecreateWith is Recreate with a given image: the update's way back to
+// the image that ran before (plan 58).
+func RecreateWith(ctx context.Context, d Docker, image string) error {
 	st, err := Load()
 	if err != nil {
 		return err
 	}
-	if err := pull(ctx, d, Image); err != nil {
+	if err := pull(ctx, d, image); err != nil {
 		return err
 	}
 	if err := ensureNetwork(ctx, d); err != nil {
@@ -140,7 +146,7 @@ func Recreate(ctx context.Context, d Docker) error {
 		return err
 	}
 	cfg := &container.Config{
-		Image:        Image,
+		Image:        image,
 		ExposedPorts: ports,
 		Labels: map[string]string{labelManaged: "true", "cosmos-auto-update": "false",
 			"cosmos-icon": "", "cosmos-description": "OpenVPN server managed by Cosmos (plan 56)"},
@@ -215,6 +221,22 @@ func ApplyFirewall(ctx context.Context, d Docker) error {
 	return nil
 }
 
+// RunningImage is the image the container was made from ("" when there
+// is no container of Cosmos's).
+func RunningImage(ctx context.Context, d Docker) (string, error) {
+	info, err := d.ContainerInspect(ctx, ContainerName)
+	if client.IsErrNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if info.Config == nil || info.Config.Labels[labelManaged] != "true" {
+		return "", nil
+	}
+	return info.Config.Image, nil
+}
+
 // ContainerState is what the panel shows of the container.
 type ContainerState struct {
 	Exists  bool
@@ -255,10 +277,16 @@ func Logs(ctx context.Context, d Docker, lines int) (string, error) {
 // entrypoint's --genkey-server or --genkey-client, with the server key on
 // its input for the latter).
 func genKey(ctx context.Context, d Docker, arg string, input string) (string, error) {
-	if err := pull(ctx, d, Image); err != nil {
+	return runOnce(ctx, d, Image, arg, input)
+}
+
+// runOnce runs an image once, without network or capabilities, with one
+// argument of its entrypoint, and gives what it printed (at most 1 MiB).
+func runOnce(ctx context.Context, d Docker, image, arg, input string) (string, error) {
+	if err := pull(ctx, d, image); err != nil {
 		return "", err
 	}
-	cfg := &container.Config{Image: Image, Cmd: []string{arg}, OpenStdin: input != "", StdinOnce: true, AttachStdin: input != "",
+	cfg := &container.Config{Image: image, Cmd: []string{arg}, OpenStdin: input != "", StdinOnce: true, AttachStdin: input != "",
 		AttachStdout: true, AttachStderr: true, NetworkDisabled: true}
 	hc := &container.HostConfig{CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, NetworkMode: "none", ReadonlyRootfs: true,
 		Tmpfs: map[string]string{"/tmp": "rw,noexec,nosuid,size=1m"}}
@@ -281,17 +309,17 @@ func genKey(ctx context.Context, d Docker, arg string, input string) (string, er
 	}
 	var out, errb bytes.Buffer
 	done := make(chan error, 1)
-	go func() { _, err := stdcopy.StdCopy(&out, &errb, io.LimitReader(att.Reader, 64<<10)); done <- err }()
+	go func() { _, err := stdcopy.StdCopy(&out, &errb, io.LimitReader(att.Reader, 1<<20)); done <- err }()
 	select {
 	case <-done:
 	case <-time.After(30 * time.Second):
-		return "", errors.New("making the key took too long")
+		return "", errors.New("the VPN's image took too long to answer")
 	}
 	waitC, errC := d.ContainerWait(ctx, created.ID, container.WaitConditionNotRunning)
 	select {
 	case w := <-waitC:
 		if w.StatusCode != 0 {
-			return "", fmt.Errorf("making the key failed: %s", strings.TrimSpace(errb.String()))
+			return "", fmt.Errorf("the VPN's image failed (%s): %s", arg, strings.TrimSpace(errb.String()))
 		}
 	case err := <-errC:
 		return "", err

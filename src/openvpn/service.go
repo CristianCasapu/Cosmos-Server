@@ -83,6 +83,7 @@ type link struct {
 	name   string
 	socket func() string
 	mgmt   *Mgmt
+	since  time.Time           // when mgmt connected
 	open   map[string]*Session // by OpenVPN's client id (CID) on this server
 }
 
@@ -154,6 +155,7 @@ func (s *Service) connectOnce(l *link) {
 	}
 	s.mu.Lock()
 	l.mgmt = m
+	l.since = time.Now()
 	l.open = map[string]*Session{} // the server restarted or we did: read again
 	s.mu.Unlock()
 	what := "the OpenVPN server's"
@@ -193,6 +195,27 @@ func (s *Service) Connected() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.links[0].mgmt != nil
+}
+
+// UpSince: the management connection of the modern server (and of the
+// compatibility server, with compat) was made after t: a server started
+// after t answers (plan 58: an update proves itself so).
+func (s *Service) UpSince(t time.Time, compat bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	up := func(l *link) bool { return l.mgmt != nil && l.since.After(t) }
+	return up(s.links[0]) && (!compat || up(s.links[1]))
+}
+
+// OpenCount is the number of open connections.
+func (s *Service) OpenCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, l := range s.links {
+		n += len(l.open)
+	}
+	return n
 }
 
 // CompatConnected tells whether the compatibility server's is (plan 57).

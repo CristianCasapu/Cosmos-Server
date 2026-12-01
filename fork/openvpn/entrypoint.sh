@@ -37,6 +37,14 @@ if [ "${1:-}" = "--version" ]; then
 	exec openvpn --version
 fi
 
+# what the image holds and the OpenVPN changes (plan 58), for Cosmos
+if [ "${1:-}" = "--about" ]; then
+	exec cat /usr/share/cosmos-openvpn/about.json
+fi
+if [ "${1:-}" = "--changes" ]; then
+	exec cat /usr/share/cosmos-openvpn/changes.txt
+fi
+
 [ -f "$C/server.conf" ] || { echo "cosmos-openvpn: no $C/server.conf, Cosmos has not configured this server" >&2; exit 64; }
 [ -c /dev/net/tun ] || { echo "cosmos-openvpn: /dev/net/tun is missing (the container needs the device)" >&2; exit 65; }
 

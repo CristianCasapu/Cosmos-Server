@@ -11,6 +11,7 @@ export type VpnSettings = {
   Home: string[];
   DNS: string[];
   UPnP: boolean;
+  UpdateHour?: number; // plan 58: the hour of the automatic update
 };
 
 export type VpnClientRequest = {
@@ -64,6 +65,7 @@ export default function createVpnAPI(apiFetch: ApiFetch) {
     uninstall: (forget: boolean) => post('/uninstall', { Forget: forget ? 'forget' : '' }, true),
     restart: () => post('/restart', {}, true),
     unlock: () => post('/unlock', {}, true),
+    update: () => post('/update', {}, true), // plan 58: apply the newer image now
     addClient: (c: VpnClientRequest) => post('/clients', c, true),
     editClient: (c: VpnClientRequest) => post('/clients/edit', c, true),
     revokeClient: (id: string) => post('/clients/revoke', { ID: id }, true),

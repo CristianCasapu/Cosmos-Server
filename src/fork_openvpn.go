@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math/rand"
 	"net"
@@ -38,6 +39,9 @@ import (
 
 var vpnService = openvpn.NewService()
 
+// vpnUpdater checks and applies the server's image updates (plan 58).
+var vpnUpdater = openvpn.NewUpdater(vpnService)
+
 const vpnMaxBody = 8 << 10
 
 func registerOpenVPNRoutes(admin *mux.Router) {
@@ -48,6 +52,7 @@ func registerOpenVPNRoutes(admin *mux.Router) {
 	admin.HandleFunc("/api/vpn/restart", vpnRestartRoute)
 	admin.HandleFunc("/api/vpn/unlock", vpnUnlockRoute)
 	admin.HandleFunc("/api/vpn/logs", vpnLogsRoute)
+	admin.HandleFunc("/api/vpn/update", vpnUpdateRoute)
 	admin.HandleFunc("/api/vpn/clients", vpnClientAddRoute)
 	admin.HandleFunc("/api/vpn/clients/edit", vpnClientEditRoute)
 	admin.HandleFunc("/api/vpn/clients/revoke", vpnClientRevokeRoute)
@@ -74,6 +79,10 @@ func startOpenVPN() {
 	}
 	kinds := map[string]string{"vpn.connected": utils.SecVPNConnected, "vpn.refused": utils.SecVPNRefused, "vpn.locked": utils.SecVPNLocked}
 	notify := func(kind string, f map[string]string) {
+		if strings.HasPrefix(kind, "vpn.update.") {
+			vpnUpdateNotice(kind, f)
+			return
+		}
 		known, ok := kinds[kind]
 		if !ok {
 			return
@@ -98,6 +107,37 @@ func startOpenVPN() {
 	}
 	openvpn.SetHooks(push, notify, logf)
 	go vpnService.Run(make(chan struct{}))
+	go vpnUpdater.Run(make(chan struct{}), vpnDocker)
+}
+
+// vpnUpdateNotice tells an update of the VPN server (plan 58): in the
+// notifications and, through them, on Telegram, with the VPN page's Update
+// card as the place to go.
+func vpnUpdateNotice(kind string, f map[string]string) {
+	defer func() { recover() }()
+	vars := []string{}
+	for _, k := range []string{"from", "to", "packages", "before", "after", "reason"} {
+		if v, ok := f[k]; ok {
+			vars = append(vars, k, v)
+		}
+	}
+	if h, err := strconv.Atoi(f["hour"]); err == nil {
+		vars = append(vars, "hour", fmt.Sprintf("%02d", h))
+	}
+	level := "info"
+	info := &utils.NotificationInfo{Kind: kind, Source: "updates",
+		Title:   utils.NText("notif."+kind+".title", vars...),
+		What:    utils.NText("notif."+kind+".what", vars...),
+		Subject: &utils.NotificationSubject{Type: "release", Name: f["to"], Link: "/cosmos-ui/vpn/update"}}
+	if kind == "vpn.update.failed" {
+		level = "error"
+		if f["back"] == "true" {
+			info.Means = utils.NText("notif.vpn.update.failed.back", vars...)
+		} else {
+			info.Means = utils.NText("notif.vpn.update.failed.notBack", vars...)
+		}
+	}
+	utils.WriteNotification(utils.Notification{Recipient: "admin", Level: level, Fork: info})
 }
 
 var (
@@ -310,7 +350,10 @@ type vpnStatus struct {
 	// exists), its management connection, its router port
 	CompatActive  bool
 	CompatManaged bool
-	ExposedCompat *utils.UPnPAppPort `json:",omitempty"`
+	// the server's image updates (plan 58): one waiting, the last result
+	Update        *openvpn.PendingUpdate `json:",omitempty"`
+	LastUpdate    *openvpn.UpdateResult  `json:",omitempty"`
+	ExposedCompat *utils.UPnPAppPort     `json:",omitempty"`
 	// ImageReady: this build names a published image (false: install refused)
 	ImageReady bool
 	Proposal   vpnProposal
@@ -339,6 +382,7 @@ func vpnStatusRoute(w http.ResponseWriter, req *http.Request) {
 	out := vpnStatus{Clients: []vpnClientView{}, Locks: vpnService.Locks(), ImageReady: openvpn.ImagePublished()}
 	if err == nil {
 		out.Installed, out.Settings = st.Installed, st.Settings
+		out.Update, out.LastUpdate = st.Update, st.LastUpdate
 		out.Proposal = vpnPropose(&st)
 	} else {
 		out.Proposal = vpnPropose(nil)
@@ -522,6 +566,8 @@ type vpnSettingsRequest struct {
 	Home     []string
 	DNS      []string
 	UPnP     bool
+	// UpdateHour: the hour of the automatic update (plan 58); absent keeps it
+	UpdateHour *int `json:",omitempty"`
 }
 
 func (r vpnSettingsRequest) settings() openvpn.Settings {
@@ -535,7 +581,7 @@ func (r vpnSettingsRequest) settings() openvpn.Settings {
 		return out
 	}
 	return openvpn.Settings{Port: r.Port, Hostname: strings.ToLower(strings.TrimSpace(r.Hostname)), Subnet: strings.TrimSpace(r.Subnet),
-		Home: clean(r.Home), DNS: clean(r.DNS), UPnP: r.UPnP}
+		Home: clean(r.Home), DNS: clean(r.DNS), UPnP: r.UPnP, UpdateHour: r.UpdateHour}
 }
 
 // vpnInstallRoute godoc
@@ -709,6 +755,38 @@ func vpnRestartRoute(w http.ResponseWriter, req *http.Request) {
 	}
 	utils.AuditSecurity(req, utils.SecVPNChanged, "", "action", "restart")
 	vpnAnswer(w, nil)
+}
+
+// vpnUpdateRoute godoc
+// @Summary VPN: update the server now
+// @Description Applies the newer image of the VPN server that this Cosmos brings (plan 58): the server is made again from it, and when it does not answer within 90 seconds the image before is put back. Devices reconnect by themselves. The result is also told in the notifications.
+// @Tags vpn
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} utils.APIResponse
+// @Failure 400 {object} utils.HTTPErrorResult
+// @Failure 401 {object} utils.HTTPErrorResult
+// @Failure 403 {object} utils.HTTPErrorResult
+// @Failure 405 {object} utils.HTTPErrorResult
+// @Router /api/vpn/update [post]
+func vpnUpdateRoute(w http.ResponseWriter, req *http.Request) {
+	if !vpnRead(w, req, utils.PERM_ADMIN, nil) {
+		return
+	}
+	d, err := vpnDocker()
+	if err != nil {
+		vpnRefuse(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	res, err := vpnUpdater.Apply(ctx, d, true)
+	utils.AuditSecurity(req, utils.SecVPNChanged, "", "action", "update", "from", res.FromVersion, "to", res.ToVersion, "ok", strconv.FormatBool(err == nil))
+	if err != nil {
+		vpnRefuse(w, err)
+		return
+	}
+	vpnAnswer(w, res)
 }
 
 // vpnUnlockRoute godoc

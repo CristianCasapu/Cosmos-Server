@@ -88,6 +88,9 @@ type kindTexts struct {
 	// Page is a fixed path of the panel for the button when there is no
 	// notification to open.
 	Page string `json:"page,omitempty"`
+	// Direct: the button opens Page itself, not the notification's
+	// details (plan 58: an update's card is where the owner acts).
+	Direct bool `json:"direct,omitempty"`
 	// Level: the notification's level may lower the severity (a warning
 	// stays a warning). Closing: the kind says that something is over. Pin:
 	// the message is pinned while what it tells lasts.
@@ -514,6 +517,8 @@ func (st settings) panelURL(nt notice, kt kindTexts) string {
 		return ""
 	}
 	switch {
+	case kt.Direct && pageOK.MatchString(kt.Page):
+		return st.panel + kt.Page
 	case refOK.MatchString(nt.ref):
 		return st.panel + "/cosmos-ui/notifications/r/" + nt.ref
 	case pageOK.MatchString(kt.Page):

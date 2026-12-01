@@ -35,14 +35,14 @@ func TestCompatSettingsValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Settings){
-		"same port":         func(s *Settings) { s.CompatPort = s.Port },
-		"1194":              func(s *Settings) { s.CompatPort = 1194 },
-		"low port":          func(s *Settings) { s.CompatPort = 80 },
-		"no subnet":         func(s *Settings) { s.CompatSubnet = "" },
-		"overlaps tunnel":   func(s *Settings) { s.CompatSubnet = "10.8.0.0/24" },
-		"overlaps home":     func(s *Settings) { s.CompatSubnet = "192.168.50.0/24" },
-		"public":            func(s *Settings) { s.CompatSubnet = "8.8.8.0/24" },
-		"subnet, no port":   func(s *Settings) { s.CompatPort = 0 },
+		"same port":           func(s *Settings) { s.CompatPort = s.Port },
+		"1194":                func(s *Settings) { s.CompatPort = 1194 },
+		"low port":            func(s *Settings) { s.CompatPort = 80 },
+		"no subnet":           func(s *Settings) { s.CompatSubnet = "" },
+		"overlaps tunnel":     func(s *Settings) { s.CompatSubnet = "10.8.0.0/24" },
+		"overlaps home":       func(s *Settings) { s.CompatSubnet = "192.168.50.0/24" },
+		"public":              func(s *Settings) { s.CompatSubnet = "8.8.8.0/24" },
+		"subnet, no port":     func(s *Settings) { s.CompatPort = 0 },
 		"injection in subnet": func(s *Settings) { s.CompatSubnet = "10.9.0.0/24\npush x" },
 	} {
 		s := ok

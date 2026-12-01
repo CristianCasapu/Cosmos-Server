@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  AUTH_MODES, DEVICE_KINDS, TRAFFIC_MODES, bytesText, formOf, forwardText, isIPv4, lockLabel, problemsOf, settingsOf, stateOf,
+  AUTH_MODES, DEFAULT_UPDATE_HOUR, DEVICE_KINDS, TRAFFIC_MODES, bytesText, formOf, forwardText, hourText, isIPv4, packageText, lockLabel, problemsOf, settingsOf, stateOf,
 } from './vpn.js';
 
 const good = { port: '40123', hostname: 'vpn.example.org', subnet: '10.8.0.0/24', home: '192.168.1.0/24', dns: '192.168.1.1', upnp: true };
 
 test('a proposal becomes the form and comes back as the same settings', () => {
-  const s = { Port: 40123, Hostname: 'vpn.example.org', Subnet: '10.8.0.0/24', Home: ['192.168.1.0/24'], DNS: ['192.168.1.1'], UPnP: true };
+  const s = { Port: 40123, Hostname: 'vpn.example.org', Subnet: '10.8.0.0/24', Home: ['192.168.1.0/24'], DNS: ['192.168.1.1'], UPnP: true, UpdateHour: 2 };
   assert.deepEqual(settingsOf(formOf(s)), s);
   assert.deepEqual(problemsOf(formOf(s)), {});
 });
@@ -69,4 +69,19 @@ test('the forward to make by hand names the compatibility port when asked (plan 
   const s = { Port: 40123, CompatPort: 41234 };
   assert.equal(forwardText(s, '192.168.1.5'), 'UDP 40123 → 192.168.1.5:40123');
   assert.equal(forwardText(s, '', s.CompatPort), 'UDP 41234 → this server:41234');
+});
+
+test('the update hour goes through the form, midnight included (plan 58)', () => {
+  assert.equal(formOf({}).hour, DEFAULT_UPDATE_HOUR);
+  assert.equal(formOf({ UpdateHour: 0 }).hour, 0);
+  assert.equal(settingsOf({ ...formOf({ UpdateHour: 0 }), port: '40123' }).UpdateHour, 0);
+  assert.equal(settingsOf(formOf({ UpdateHour: 23 })).UpdateHour, 23);
+  assert.equal(hourText(4), '04:00');
+  assert.equal(hourText(23), '23:00');
+});
+
+test('a changed package reads as words (plan 58)', () => {
+  assert.equal(packageText({ Name: 'openvpn', From: '2.6.22-r0', To: '2.6.23-r0' }), 'openvpn 2.6.22-r0 → 2.6.23-r0');
+  assert.equal(packageText({ Name: 'new', To: '1-r0' }), 'new 1-r0 (new)');
+  assert.equal(packageText({ Name: 'gone', From: '1-r0' }), 'gone 1-r0 (removed)');
 });

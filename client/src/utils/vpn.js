@@ -81,8 +81,18 @@ export const formOf = (settings) => {
     home: (s.Home || []).join(', '),
     dns: (s.DNS || []).join(', '),
     upnp: s.UPnP !== false,
+    hour: Number.isInteger(s.UpdateHour) ? s.UpdateHour : DEFAULT_UPDATE_HOUR,
   };
 };
+
+// plan 58: the automatic update's hour when none is set (the server's too)
+export const DEFAULT_UPDATE_HOUR = 4;
+
+// hourText: 4 -> "04:00".
+export const hourText = (h) => String(h).padStart(2, '0') + ':00';
+
+// packageText: a changed package of an update, in words.
+export const packageText = (p) => (p.From && p.To ? `${p.Name} ${p.From} → ${p.To}` : p.To ? `${p.Name} ${p.To} (new)` : `${p.Name} ${p.From} (removed)`);
 
 const list = (text) => String(text || '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
@@ -94,6 +104,7 @@ export const settingsOf = (form) => ({
   Home: list(form.home),
   DNS: list(form.dns),
   UPnP: !!form.upnp,
+  UpdateHour: Number.isInteger(form.hour) ? form.hour : DEFAULT_UPDATE_HOUR,
 });
 
 // problemsOf checks the form as the server will: field -> [key, English].

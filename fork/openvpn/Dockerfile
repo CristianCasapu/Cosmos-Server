@@ -13,7 +13,12 @@ RUN apk upgrade --no-cache \
  && rm -rf /var/cache/apk/*
 
 COPY entrypoint.sh /usr/local/bin/cosmos-openvpn
-RUN chmod 0755 /usr/local/bin/cosmos-openvpn
+# what the image holds and what OpenVPN changed (plan 58): changes.txt is
+# written by the workflow before the build (a local build has none)
+COPY about.sh changes.tx[t] /tmp/
+RUN chmod 0755 /usr/local/bin/cosmos-openvpn \
+ && sh /tmp/about.sh \
+ && rm -f /tmp/about.sh /tmp/changes.txt
 
 LABEL org.opencontainers.image.title="cosmos-openvpn" \
       org.opencontainers.image.description="OpenVPN server managed by the Cosmos fork" \

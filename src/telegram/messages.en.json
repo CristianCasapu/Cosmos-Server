@@ -457,6 +457,33 @@
       "page": "/cosmos-ui/config-general",
       "sample": {"version": "0.24.0-fork.36", "duration": "2 minutes", "run": "1"}
     },
+    "vpn.update.available": {
+      "severity": "info", "category": "system", "direct": true,
+      "label": "VPN update ready", "many": "VPN updates ready",
+      "preview": "VPN update ready: {{to}}",
+      "whatKey": "notif.vpn.update.available.what",
+      "todo": "nothing: it is applied by itself at the hour shown; open the VPN page to see what it brings or apply it now.",
+      "page": "/cosmos-ui/vpn/update",
+      "sample": {"from": "OpenVPN 2.6.22", "to": "OpenVPN 2.6.23", "packages": "3", "hour": "04"}
+    },
+    "vpn.update.applied": {
+      "severity": "info", "category": "system", "direct": true,
+      "label": "VPN updated", "many": "VPN updates applied",
+      "preview": "VPN updated to {{to}}",
+      "whatKey": "notif.vpn.update.applied.what",
+      "todo": "nothing.",
+      "page": "/cosmos-ui/vpn/update",
+      "sample": {"from": "OpenVPN 2.6.22", "to": "OpenVPN 2.6.23", "before": "3", "after": "3"}
+    },
+    "vpn.update.failed": {
+      "severity": "error", "category": "system", "direct": true,
+      "label": "VPN update failed", "many": "failed VPN updates",
+      "preview": "VPN update to {{to}} failed",
+      "whatKey": "notif.vpn.update.failed.what",
+      "todo": "open the VPN page: read the server's log, then try the update again.",
+      "page": "/cosmos-ui/vpn/update",
+      "sample": {"from": "OpenVPN 2.6.22", "to": "OpenVPN 2.6.23", "reason": "the new server did not answer within 1m30s"}
+    },
     "job.restored": {
       "severity": "info", "category": "system", "closing": true, "closes": "error.job",
       "label": "Scheduled job works again", "many": "jobs working again",

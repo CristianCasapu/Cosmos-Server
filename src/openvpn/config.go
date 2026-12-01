@@ -60,6 +60,20 @@ type Settings struct {
 	// It listens only while such a device exists (CompatActive).
 	CompatPort   int    `json:",omitempty"`
 	CompatSubnet string `json:",omitempty"`
+	// UpdateHour: the local hour (0-23) at which a new image of the server
+	// is applied by itself (plan 58); nil is 4 (04:00).
+	UpdateHour *int `json:",omitempty"`
+}
+
+// DefaultUpdateHour is the hour of the automatic update when none is set.
+const DefaultUpdateHour = 4
+
+// Hour is the automatic update's hour.
+func (s Settings) Hour() int {
+	if s.UpdateHour == nil {
+		return DefaultUpdateHour
+	}
+	return *s.UpdateHour
 }
 
 // Client is one device (a certificate).
@@ -134,6 +148,9 @@ func (s Settings) Validate() error {
 				return fmt.Errorf("the home network %s overlaps the compatibility tunnel's network", h)
 			}
 		}
+	}
+	if s.UpdateHour != nil && (*s.UpdateHour < 0 || *s.UpdateHour > 23) {
+		return errors.New("the update hour must be between 0 and 23")
 	}
 	if len(s.DNS) > 3 {
 		return errors.New("at most three DNS servers")
