@@ -409,7 +409,7 @@ const VpnPage = () => {
               title: t('vpn.clients.name', 'Device'),
               search: (c) => c.Name + ' ' + (c.User || ''),
               field: (c) => <Stack spacing={0.5}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                   <strong style={{ overflowWrap: 'anywhere', textDecoration: c.Revoked ? 'line-through' : 'none' }}>{c.Name}</strong>
                   {c.Compat && <Tooltip title={tr(DEVICE_KINDS.compat.help)}><Chip size="small" variant="outlined" label={t('vpn.clients.compat', 'Older router')} /></Tooltip>}
                 </Stack>

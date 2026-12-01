@@ -604,7 +604,7 @@ export const editHintsMock = [
 // Fork addition (plan 56): the VPN page installed, with devices in every state, open and ended
 // connections and a lock (a test instance has no VPN running)
 const VPN_NOW = Math.floor(Date.UTC(2026, 10, 30, 10, 0, 0) / 1000);
-const VPN_SETTINGS = { Port: 41873, Hostname: 'vpn.example.org', Subnet: '10.8.0.0/24', Home: ['192.168.1.0/24'], DNS: ['192.168.1.1'], UPnP: true };
+const VPN_SETTINGS = { Port: 41873, Hostname: 'vpn.example.org', Subnet: '10.8.0.0/24', Home: ['192.168.1.0/24'], DNS: ['192.168.1.1'], UPnP: true, CompatPort: 52611, CompatSubnet: '10.9.0.0/24' };
 const vpnClient = (id, name, user, auth, traffic, address, extra = {}) => ({ ID: id, Name: name, User: user, Auth: auth, Traffic: traffic, Address: address, Serial: 'a1', Created: VPN_NOW - 86400 * 9, ...extra });
 export const VPN_STATUS = {
   Installed: true,
@@ -616,6 +616,7 @@ export const VPN_STATUS = {
     { ...vpnClient('phone-of-ana-1a2b3c4d', 'Phone of Ana', 'admin', 'password-2fa', 'home', '10.8.0.10'), Connected: true, BytesIn: 18874368, BytesOut: 412090368 },
     { ...vpnClient('laptop-5e6f7a8b', 'Laptop', 'admin', 'password', 'all', '10.8.0.11'), Connected: false },
     vpnClient('router-at-the-cottage-9c0d1e2f', 'Router at the cottage', '', 'cert', 'home', '10.8.0.12'),
+    { ...vpnClient('tp-link-archer-4d5e6f70', 'TP-Link Archer at the cottage', '', 'cert', 'home', '10.9.0.10', { Compat: true }), Connected: true, BytesIn: 5242880, BytesOut: 73400320 },
     vpnClient('old-tablet-3a4b5c6d', 'Old tablet', 'admin', 'password', 'home', '10.8.0.13', { Disabled: true }),
     vpnClient('lost-phone-7e8f9a0b', 'Lost phone', 'admin', 'password-2fa', 'home', '10.8.0.14', { Revoked: VPN_NOW - 86400 }),
   ],
@@ -626,6 +627,9 @@ export const VPN_STATUS = {
   ],
   Locks: { 'ip:203.0.113.250': VPN_NOW + 1200 },
   Exposed: { Container: 'cosmos-openvpn', Port: 41873, Protocol: 'udp', ExternalPort: 41873, AssignedPort: 41873, Hostname: 'vpn.example.org' },
+  CompatActive: true,
+  CompatManaged: true,
+  ExposedCompat: { Container: 'cosmos-openvpn', Port: 52611, Protocol: 'udp', ExternalPort: 52611, AssignedPort: 52611 },
   Proposal: { Settings: VPN_SETTINGS, Sources: {}, Domains: ['example.org'], UPnPOn: true,
     Users: [{ Nickname: 'admin', Has2FA: true }, { Nickname: 'ana', Has2FA: false }] },
 };
