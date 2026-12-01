@@ -8,7 +8,11 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.1-fork.44`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.45`, to be part of the next release:
+
+- Nothing yet.
+
+## Fork 0.24.1-fork.45 — 2026-12-01
 
 ### Added
 - VPN: a device can be added as an **older router** (TP-Link Archer, ASUS and other stock firmware with OpenVPN 2.3 or 2.4, which stays on "Connecting" with a normal profile). Such devices are served by a second OpenVPN server in the same container, on a random port of its own (asked of the router with UPnP) and a tunnel network of its own, with a key the older devices share: the port still answers nothing without it. It runs only while such a device exists. Sign-in modes, home-only traffic, traffic graphs, revocation and the lockout work as for the other devices.
