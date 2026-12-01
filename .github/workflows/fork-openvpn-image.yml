@@ -31,7 +31,38 @@ env:
 # end-to-end test: "weekly" moves on a change of the image, on the weekly
 # rebuild and when run by hand, not at every change of the Go code.
 jobs:
+  # Whether this push changed the image itself. (The push event's commits
+  # carry no list of files: looking for the folder in them never matched, and
+  # a push never published; found 2026-12-01.)
+  changes:
+    if: github.repository == 'CristianCasapu/Cosmos-Server'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          image=true
+          if [ "$EVENT" = push ]; then
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              git diff --quiet "$BEFORE" "$SHA" -- fork/openvpn && image=false
+            fi
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "the image is published: $image"
   build:
+    needs: changes
     if: github.repository == 'CristianCasapu/Cosmos-Server'
     strategy:
       matrix:
@@ -69,7 +100,7 @@ jobs:
       - name: End-to-end test
         run: IMAGE=cosmos-openvpn:test CACHE="$RUNNER_TEMP" sudo -E sh scripts/fork-openvpn-e2e.sh
       - name: Push this architecture
-        if: github.event_name != 'push' || contains(toJSON(github.event.commits), 'fork/openvpn/')
+        if: needs.changes.outputs.image == 'true'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -81,8 +112,8 @@ jobs:
           docker push "$REPO:build-$RUN-$ARCH"
           docker logout ghcr.io
   publish:
-    needs: build
-    if: github.event_name != 'push' || contains(toJSON(github.event.commits), 'fork/openvpn/')
+    needs: [changes, build]
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
