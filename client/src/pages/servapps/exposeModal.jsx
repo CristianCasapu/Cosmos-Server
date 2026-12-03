@@ -23,6 +23,19 @@ import { containerPorts, targetParts } from '../../utils/routeGuide'; // Fork ad
 const ExposeModal = ({ openModal, setOpenModal, config, updateRoutes, container, refresh }) => {
   const { t } = useTranslation();
   const [submitErrors, setSubmitErrors] = useState([]);
+  // Fork addition (plan 60): what the form refuses that ValidateRoute cannot see; a refusal shown under
+  // the buttons goes as soon as the form no longer has it
+  const [forkErrors, setForkErrors] = useState([]);
+  const forkErrorsSeen = React.useRef([]);
+  const onForkErrors = (next) => {
+    const before = forkErrorsSeen.current;
+    if (before.join('\n') === next.join('\n')) {
+      return;
+    }
+    forkErrorsSeen.current = next;
+    setForkErrors(next);
+    setSubmitErrors((shown) => (shown || []).filter((err) => !before.includes(err)));
+  };
   const [newRoute, setNewRoute] = useState(null);
   const [creating, setCreating] = useState(false);
   // Fork addition: the internet choices, what they would send, and how it went
@@ -52,6 +65,8 @@ const ExposeModal = ({ openModal, setOpenModal, config, updateRoutes, container,
     setExposure(null);
     setOutcome(null);
     setSubmitErrors([]);
+    setForkErrors([]); // Fork addition (plan 60)
+    forkErrorsSeen.current = [];
     setInsist(false); // Fork addition (plan 43)
   };
   const close = () => {
@@ -141,6 +156,7 @@ const ExposeModal = ({ openModal, setOpenModal, config, updateRoutes, container,
                       noControls
                       lockTarget
                       showErrors={submitErrors.length > 0 && submitErrors /* Fork addition */}
+                      onForkErrors={onForkErrors /* Fork addition (plan 60) */}
                     />
                 </div>
                 {/* Fork addition: the internet, as the app's Internet dialog offers it (administrators only, as there) */}
@@ -174,7 +190,7 @@ const ExposeModal = ({ openModal, setOpenModal, config, updateRoutes, container,
             <Button onClick={close} disabled={creating}>{t('global.cancelAction')}</Button>
             {!asService /* Fork addition (plan 43) */ && <Button disabled={creating || (mayExpose && exposurePlan.chosen && exposurePlan.blocked)} data-new-url-confirm onClick={async () => {
               const route = newRoute || sanitizeRoute(startRoute);
-              let errors = ValidateRoute(route, config, t) || [];
+              let errors = [...forkErrors, ...(ValidateRoute(route, config, t) || [])]; // Fork addition (plan 60): forkErrors
               if (errors && errors.length > 0) {
                 errors = errors.map((err) => {
                   return `${err}`;

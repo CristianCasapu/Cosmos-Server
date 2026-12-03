@@ -350,7 +350,8 @@ func Reconcile(zones []utils.DNSZoneConfig, index int, desired Desired) {
 	}
 
 	if !changes.Empty() {
-		utils.Log("[DynDNS] " + zone.Zone + ": updating " + strings.Join(changes.Names, ", ") + " in the DNS zone " + providerZone)
+		// Fork change (plan 60): at WARNING, so a server at its default level still says when a record was written (upstream: utils.Log)
+		utils.Warn("[DynDNS] " + zone.Zone + ": updating " + strings.Join(changes.Names, ", ") + " in the DNS zone " + providerZone)
 		if len(changes.TakenOver) > 0 {
 			utils.Warn("[DynDNS] " + zone.Zone + ": taking " + strings.Join(changes.TakenOver, ", ") + " over from another Cosmos server or cluster")
 		}

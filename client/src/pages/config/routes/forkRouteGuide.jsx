@@ -34,8 +34,8 @@ import { useCosmosPorts } from '../../../components/routerPorts';
 import { shownAddress } from '../../../utils/routerPorts';
 import defaultport from '../../servapps/defaultport.json';
 import {
-  accessFields, accessOf, buildTarget, containerPorts, describeAddress, freeName, guideFits,
-  portToPropose, proposePort, schemeForPort, targetParts, tidyAddress,
+  accessFields, accessOf, buildTarget, containerPorts, cosmosOwnPort, describeAddress, freeName, guideFits,
+  hostNetworkPorts, isHostNetwork, portToPropose, proposePort, schemeForPort, targetParts, tidyAddress,
 } from '../../../utils/routeGuide';
 import { ForkRouteRole } from './forkRouteRole'; // Fork addition (plan 49)
 
@@ -119,7 +119,7 @@ const plainErrors = (errors, t) => {
   return plain;
 };
 
-const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarget, isNew, readOnly, hostError, onHostChange, addressExtra, routeKey, children }) => {
+const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarget, isNew, readOnly, hostError, onHostChange, addressExtra, routeKey, ownPortRef, children }) => {
   const { t } = useTranslation();
   const [view, setView] = React.useState('simple');
   const [containers, setContainers] = React.useState(null);
@@ -181,8 +181,48 @@ const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarge
 
   const container = TargetContainer || (containers || []).find((one) => nameOf(one) === parts.host) || null;
   const appName = TargetContainer ? nameOf(TargetContainer) : parts.host;
-  const ports = containerPorts(container);
-  const proposal = React.useMemo(() => proposePort(imageOf(container), ports, defaultport), [imageOf(container), ports.join(',')]);
+
+  // Plan 60: an app on the server's own network. Docker's list has no ports
+  // for it: they are read from its inspect (the image's declared ports), and
+  // the ports Cosmos itself answers on are never offered (on that network
+  // they lead back into Cosmos).
+  const cosmos = useCosmosPorts(config || null);
+  const hostNetwork = mode === 'SERVAPP' && isHostNetwork(container);
+  const [inspected, setInspected] = React.useState({});
+  const needInspect = hostNetwork && !!appName && !(container && container.Config) && inspected[appName] === undefined;
+  React.useEffect(() => {
+    if (!needInspect) {
+      return undefined;
+    }
+    let live = true;
+    const name = appName;
+    API.docker.get(name)
+      .then((res) => live && setInspected((all) => ({ ...all, [name]: (res && res.data) || null })))
+      .catch(() => live && setInspected((all) => ({ ...all, [name]: null })));
+    return () => { live = false; };
+  }, [needInspect, appName]);
+  const portsOf = hostNetwork && !(container && container.Config) ? inspected[appName] : container;
+  const ports = hostNetwork ? hostNetworkPorts(containerPorts(portsOf), cosmos) : containerPorts(container);
+  // the port typed or kept is one of Cosmos itself: the form refuses it (routeman.jsx' validate)
+  const ownPort = hostNetwork ? cosmosOwnPort(parts.port, cosmos) : null;
+  const ownPortText = ownPort
+    ? t('mgmt.urls.guide.hostNetwork.ownPort',
+      'Port {{port}} is Cosmos itself: {{app}} uses the server\'s own network, so its ports are ports of this server. Pick the port of {{app}}\'s web page.',
+      { port: ownPort, app: appName })
+    : null;
+  if (ownPortRef) {
+    ownPortRef.current = ownPortText;
+  }
+  React.useEffect(() => {
+    if (ownPortRef) {
+      formik.validateForm();
+    }
+  }, [ownPortText]);
+  // while the ports of an app on the server's own network are being read, nothing is proposed (not a guess)
+  const portsPending = hostNetwork && portsOf === undefined;
+  const proposal = React.useMemo(() => (portsPending
+    ? { port: null, source: 'pending' }
+    : proposePort(imageOf(container), ports, defaultport)), [imageOf(container), ports.join(','), portsPending]);
 
   // ---- what a new URL starts with
   React.useEffect(() => {
@@ -274,7 +314,11 @@ const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarge
     if (!name) {
       return;
     }
-    const next = proposePort(imageOf(picked), containerPorts(picked), defaultport);
+    let next = proposePort(imageOf(picked), containerPorts(picked), defaultport);
+    if (isHostNetwork(picked)) {
+      // plan 60: its ports come from its inspect (the effect above), then the port effect proposes one
+      next = { port: null, source: 'none' };
+    }
     const scheme = schemeForPort(next.port);
     schemeProposed.current = true;
     setOtherPort(false);
@@ -346,7 +390,7 @@ const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarge
   const portNumber = Number(parts.port);
   const knownPort = ports.includes(portNumber);
   // typed when asked for, when it is none of the app's ports, and when the app has none to pick from
-  const typedPort = otherPort || (parts.port !== '' && !knownPort) || (!!container && ports.length === 0);
+  const typedPort = otherPort || (parts.port !== '' && !knownPort) || (!!container && ports.length === 0 && !portsPending);
   let portNote = '';
   if (container) {
     if (parts.port === '' || portNumber === proposal.port) {
@@ -464,7 +508,7 @@ const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarge
           ...ports.map((port) => ({ value: port, label: String(port) })),
           { value: 'other', label: ports.length > 0 ? t('mgmt.urls.guide.port.other', 'Another port…') : t('mgmt.urls.guide.port.type', 'Type the port') },
         ]}
-        error={targetError}
+        error={targetError || ownPortText}
       >
         {typedPort && <TextField
           size="small"
@@ -477,6 +521,10 @@ const ForkRouteGuide = ({ formik, config, routeNames, TargetContainer, lockTarge
             }}
         />}
         <ProposalNote>{portNote}</ProposalNote>
+        {/* plan 60: where Cosmos finds an app that has no network of its own */}
+        {hostNetwork && <ProposalNote>{t('mgmt.urls.guide.hostNetwork.note',
+          '{{app}} uses the server\'s own network (host): Cosmos reaches it on this server, at the port its web page opens.',
+          { app: appName })}</ProposalNote>}
       </ChoiceRow>
 
       {/* the app's usual port, when the URL leads elsewhere: it waits here with its button */}

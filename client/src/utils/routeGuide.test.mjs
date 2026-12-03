@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import {
   targetParts, buildTarget, containerPorts, portToPropose, proposePort, accessOf, accessFields,
   guideFits, describeAddress, newAppRoute, routesOfContainer, planLocalAddresses, freeName, tidyAddress,
+  isHostNetwork, cosmosOwnPort, hostNetworkPorts, loopbackOwnPort,
 } from './routeGuide.js';
 
 // the list the form uses
@@ -251,4 +252,56 @@ test('an address for every app leaves the services out', () => {
     routes: [], defaults: { overrides: {}, priority: [80, 8080] }, hostFor: (name) => name + '.local',
   });
   assert.deepEqual(plan.map((e) => [e.name, e.state, e.port]), [['postgresql', 'service', 5432], ['rabbit', 'ready', 15672], ['web1', 'ready', 80]]);
+});
+
+// plan 60: apps on the server's own network
+test('an app on the server\'s own network is recognised in every shape', () => {
+  // Docker's list: HostConfig.NetworkMode, and a "host" network
+  assert.equal(isHostNetwork(container('easun', 'easun-manager:local', [], { HostConfig: { NetworkMode: 'host' }, NetworkSettings: { Networks: { host: {} } } })), true);
+  // inspect without HostConfig (cut down): the network list decides
+  assert.equal(isHostNetwork({ NetworkSettings: { Networks: { host: {} } } }), true);
+  assert.equal(isHostNetwork(container('radarr', 'linuxserver/radarr', [7878], { HostConfig: { NetworkMode: 'bridge' } })), false);
+  assert.equal(isHostNetwork(container('app', 'x', [80], { HostConfig: { NetworkMode: 'container:vpn' } })), false);
+  assert.equal(isHostNetwork(container('app', 'x', [80], { HostConfig: { NetworkMode: 'media' } })), false);
+  assert.equal(isHostNetwork(null), false);
+  assert.equal(isHostNetwork({}), false);
+});
+
+test('the ports Cosmos answers on are never an app\'s port on the server\'s own network', () => {
+  const cosmos = { https: 2053, http: 2052, externalHttps: 2053, externalHttp: 2052 };
+  assert.equal(cosmosOwnPort(2053, cosmos), 2053);
+  assert.equal(cosmosOwnPort('2052', cosmos), 2052);
+  assert.equal(cosmosOwnPort(8765, cosmos), null);
+  assert.equal(cosmosOwnPort('', cosmos), null);
+  assert.equal(cosmosOwnPort(2053, null), null);
+  assert.deepEqual(hostNetworkPorts([2052, 8765, 8899, 2053], cosmos), [8765, 8899]);
+  assert.deepEqual(hostNetworkPorts([8765], null), [8765]);
+  assert.deepEqual(hostNetworkPorts(undefined, cosmos), []);
+});
+
+test('the inspect of an app on the server\'s own network gives the ports to propose', () => {
+  // what API.docker.get() gives for easun-manager (cut down): no published ports, the image's declared ones
+  const inspect = { Name: '/easun-manager', Config: { Image: 'easun-manager:local', ExposedPorts: { '8765/tcp': {}, '8899/tcp': {} } }, HostConfig: { NetworkMode: 'host' }, NetworkSettings: { Networks: { host: {} }, Ports: {} } };
+  assert.equal(isHostNetwork(inspect), true);
+  const ports = containerPorts(inspect);
+  assert.deepEqual(ports, [8765, 8899]);
+  const proposal = proposePort(inspect.Config.Image, hostNetworkPorts(ports, { https: 2053, http: 2052 }), defaults);
+  assert.equal(proposal.port, 8765);
+  // the list's summary alone has nothing to propose from
+  assert.deepEqual(containerPorts({ Ports: [], HostConfig: { NetworkMode: 'host' } }), []);
+});
+
+test('a target on this server\'s loopback address at a port of Cosmos is Cosmos itself', () => {
+  const cosmos = { https: 2053, http: 2052 };
+  assert.equal(loopbackOwnPort('https://127.0.0.1:2053', cosmos), 2053);
+  assert.equal(loopbackOwnPort('http://localhost:2052/x', cosmos), 2052);
+  assert.equal(loopbackOwnPort('http://[::1]:2053', cosmos), 2053);
+  assert.equal(loopbackOwnPort('http://127.0.0.1:8765', cosmos), null);
+  assert.equal(loopbackOwnPort('http://192.168.1.1:2053', cosmos), null);
+  assert.equal(loopbackOwnPort('http://easun-manager:2053', cosmos), null);
+  // without a port: the scheme's own
+  assert.equal(loopbackOwnPort('https://127.0.0.1', { https: 443, http: 80 }), 443);
+  assert.equal(loopbackOwnPort('http://127.0.0.1', cosmos), null);
+  assert.equal(loopbackOwnPort('127.0.0.1:2053', cosmos), null); // a port forward, not a web address
+  assert.equal(loopbackOwnPort('', cosmos), null);
 });

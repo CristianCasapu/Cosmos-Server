@@ -57,6 +57,57 @@ export const containerPorts = (container) => {
   return [...ports].sort((a, b) => a - b);
 };
 
+// Plan 60: a container on the server's own network ("host") has no address
+// of its own. Cosmos reaches it at this server's address (docker/ip.go
+// resolves its name to localhost), on the ports its program opens there.
+// Docker's list holds no ports for it (nothing is published or mapped): they
+// are read from its inspect, the image's declared ports.
+export const isHostNetwork = (container) => {
+  if (!container) {
+    return false;
+  }
+  const mode = String((container.HostConfig && container.HostConfig.NetworkMode) || '').toLowerCase();
+  if (mode) {
+    return mode === 'host';
+  }
+  const networks = container.NetworkSettings && container.NetworkSettings.Networks;
+  return !!(networks && typeof networks === 'object' && networks.host);
+};
+
+// The port of Cosmos itself that a URL to `port` would reach, or null. On the
+// server's own network an app's port is a port of this server: the one Cosmos
+// answers on loops back into Cosmos (the proxy refuses it, see
+// src/proxy/fork_unreachable.go). `cosmos` is utils/routerPorts.js'
+// cosmosPorts ({ https, http }).
+export const cosmosOwnPort = (port, cosmos) => {
+  const number = Number(port);
+  if (!Number.isInteger(number) || number <= 0 || !cosmos) {
+    return null;
+  }
+  return [cosmos.https, cosmos.http].includes(number) ? number : null;
+};
+
+// The port of Cosmos itself that a URL's target leads to on this server's
+// own loopback address (http://127.0.0.1:2053...), or null: the proxy never
+// dials it (it answers "This URL points at Cosmos itself").
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]', '0.0.0.0', '']);
+export const loopbackOwnPort = (target, cosmos) => {
+  const text = String(target || '').trim();
+  if (!/^https?:\/\//i.test(text)) {
+    return null;
+  }
+  const m = text.match(/^[a-z]+:\/\/(\[[^\]]*\]|[^/:]*)(?::(\d+))?/i);
+  if (!m || !LOOPBACK.has(String(m[1]).toLowerCase())) {
+    return null;
+  }
+  const port = m[2] || (/^https:/i.test(text) ? '443' : '80');
+  return cosmosOwnPort(port, cosmos);
+};
+
+// The ports to offer for an app on the server's own network: its declared
+// ones, without those Cosmos itself answers on.
+export const hostNetworkPorts = (ports, cosmos) => (ports || []).filter((port) => cosmosOwnPort(port, cosmos) === null);
+
 // The port the URL form may put in now, or null to leave the field as it is.
 // A new URL takes the proposal while its port is empty, and again when the
 // proposal changes while the field still holds the form's earlier proposal

@@ -3,7 +3,7 @@ import { AppstoreAddOutlined, PlusCircleOutlined, ReloadOutlined, SearchOutlined
 import { Alert, Badge, Button, Card, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, Input, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
 import Grid2 from '@mui/material/Grid';
 import { Stack } from '@mui/system';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Paper from '@mui/material/Paper';
 import { styled } from '@mui/material/styles';
 
@@ -18,6 +18,19 @@ import { keepOnBackdrop } from '../../../components/formHelpers'; // Fork additi
 const NewRouteCreate = ({ openNewModal, setOpenNewModal, config }) => {
   const { t } = useTranslation();
   const [submitErrors, setSubmitErrors] = useState([]);
+  // Fork addition (plan 60): what the form refuses that ValidateRoute cannot see; a refusal shown under
+  // the buttons goes as soon as the form no longer has it
+  const [forkErrors, setForkErrors] = useState([]);
+  const forkErrorsSeen = useRef([]);
+  const onForkErrors = (next) => {
+    const before = forkErrorsSeen.current;
+    if (before.join('\n') === next.join('\n')) {
+      return;
+    }
+    forkErrorsSeen.current = next;
+    setForkErrors(next);
+    setSubmitErrors((shown) => (shown || []).filter((err) => !before.includes(err)));
+  };
   const [newRoute, setNewRoute] = useState(null);
 
   function addRoute() {
@@ -67,6 +80,7 @@ const NewRouteCreate = ({ openNewModal, setOpenNewModal, config }) => {
                       noControls
                       config={config}
                       showErrors={submitErrors.length > 0 && submitErrors /* Fork addition: errors next to their fields */}
+                      onForkErrors={onForkErrors /* Fork addition (plan 60) */}
                     />
                 </div>
               </Stack>
@@ -80,7 +94,7 @@ const NewRouteCreate = ({ openNewModal, setOpenNewModal, config }) => {
             </Stack>}
             <Button onClick={() => setOpenNewModal(false)}>{t('global.cancelAction')}</Button>
             <Button onClick={() => {
-              let errors = ValidateRoute(newRoute, config, t);
+              let errors = [...forkErrors, ...(ValidateRoute(newRoute, config, t) || [])]; // Fork addition (plan 60): forkErrors
               if (errors && errors.length > 0) {
                 setSubmitErrors(errors);
               } else {

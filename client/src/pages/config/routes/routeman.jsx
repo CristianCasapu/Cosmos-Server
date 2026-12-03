@@ -36,6 +36,8 @@ import { PaidOnly } from '../../../components/paidVisibility'; // Fork addition
 import { UrlCheckNotice } from '../../../components/urlCheck'; // Fork addition (plan 44): does the saved URL open
 import { ForkRouteRole, forkRoleValues, withForkRole } from './forkRouteRole'; // Fork addition (plan 49)
 import { forgetAppLinks } from '../../../components/appOpen'; // Fork addition (plan 49)
+import { loopbackOwnPort } from '../../../utils/routeGuide'; // Fork addition (plan 60)
+import { cosmosPorts } from '../../../utils/routerPorts'; // Fork addition (plan 60)
 
 const Hide = ({ children, h }) => {
   return h ? <div style={{ display: 'none' }}>
@@ -67,10 +69,12 @@ const checkHost = debounce((host, setHostError) => {
 // Fork addition: showErrors, set by a dialog whose Confirm button found the route invalid
 // Fork addition: addressExtra, shown under the address (the domains of a new URL for an app);
 // onSaved, called after a save, so that the page reads the URL again (the other tab saved what it had loaded before)
-const RouteManagement = ({ routeConfig, routeNames, config, TargetContainer, noControls = false, lockTarget = false, title, setRouteConfig, submitButton = false, newRoute, readOnly = false, showErrors, addressExtra, onSaved }) => {
+const RouteManagement = ({ routeConfig, routeNames, config, TargetContainer, noControls = false, lockTarget = false, title, setRouteConfig, submitButton = false, newRoute, readOnly = false, showErrors, addressExtra, onSaved, onForkErrors }) => {
   const { t } = useTranslation();
   const [hostError, setHostError] = React.useState(null);
   const [checkSaved, setCheckSaved] = React.useState(null); // Fork addition (plan 44): the URL just saved, checked
+  // Fork addition (plan 60): set by the simple view when an app on the server's own network is given a port of Cosmos itself
+  const ownPortRef = React.useRef(null);
 
   const [tunnels, setTunnels] = React.useState([]);
 
@@ -216,6 +220,19 @@ const RouteManagement = ({ routeConfig, routeNames, config, TargetContainer, noC
           }
           fullValues = withForkRole(fullValues);
 
+          // Fork addition (plan 60): never a URL that leads back into Cosmos itself (the proxy would refuse
+          // every request). Said at the field, refused by this form's own save, and told to the dialogs that
+          // save the route themselves (onForkErrors): they still get the route as it is.
+          let ownPortError = ownPortRef.current || null;
+          if (!ownPortError && (fullValues.Mode === 'PROXY' || fullValues.Mode === 'SERVAPP')) {
+            const own = loopbackOwnPort(fullValues.Target, cosmosPorts(config, null));
+            if (own) {
+              ownPortError = t('mgmt.urls.guide.ownPortLoopback',
+                'This leads to port {{port}} of this server, which is Cosmos itself. Point it at the app\'s own port.', { port: own });
+            }
+          }
+          onForkErrors && onForkErrors(ownPortError ? [ownPortError] : []);
+
           // check name is unique
           if (newRoute && routeNames.includes(fullValues.Name)) {
             return { Name: t('navigation.market.sources.nameNotUniqueValidation')  }
@@ -229,6 +246,7 @@ const RouteManagement = ({ routeConfig, routeNames, config, TargetContainer, noC
           }
 
           setRouteConfig && debounce(() => setRouteConfig(fullValues), 500)();
+          return ownPortError ? { Target: ownPortError } : {}; // Fork addition (plan 60)
         }}
       >
         {(formik) => (
@@ -251,6 +269,7 @@ const RouteManagement = ({ routeConfig, routeNames, config, TargetContainer, noC
                   {/* Fork addition: the simple view asks for the address and proposes the rest; the fields below are its "all settings" */}
                   <ForkRouteGuide
                     routeKey={routeConfig.ForkKey /* Fork addition (plan 49) */}
+                    ownPortRef={ownPortRef /* Fork addition (plan 60) */}
                     formik={formik}
                     config={config}
                     routeNames={routeNames}
