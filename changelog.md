@@ -8,7 +8,11 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.1-fork.45`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.46`, to be part of the next release:
+
+- Nothing yet.
+
+## Fork 0.24.1-fork.46 — 2026-12-03
 
 ### Fixed
 - URL form, apps on the server's own network (Docker's `host` network): the form now reads the app's ports from the app itself and proposes its web port (it asked to type one, and a typed Cosmos port led back into Cosmos: "This URL points at Cosmos itself"). It says that the app uses the server's own network, never offers the ports Cosmos answers on, and refuses to save a URL that leads to Cosmos itself (also a target such as `http://127.0.0.1:2053`), in the app's "New" dialog, the URLs page's "Create" dialog and a URL's own page.
