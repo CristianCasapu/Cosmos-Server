@@ -8,7 +8,11 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.1-fork.46`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.47`, to be part of the next release:
+
+- Nothing yet.
+
+## Fork 0.24.1-fork.47 — 2026-12-05
 
 ### Fixed
 
