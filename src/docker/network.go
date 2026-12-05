@@ -57,27 +57,23 @@ func doesSubnetOverlap(networks []types.NetworkResource, subnet string) bool {
 }
 
 func findAvailableSubnets(nb int) ([]string, error) {
-	result := []string{}
-	baseSubnet := "172.16.0.0/28"
+	return forkFindAvailableSubnets(nb, nil)
+}
 
+// Fork change (plan 62): also skips the host's own networks, routes and
+// gateways and the subnets the request names itself; see fork_subnets.go.
+func forkFindAvailableSubnets(nb int, alsoTaken []*net.IPNet) ([]string, error) {
 	networks, err := DockerClient.NetworkList(DockerContext, types.NetworkListOptions{})
 	if err != nil {
 		utils.Error("Docker Network List", err)
 		return []string{}, err
 	}
 
-	for i := 0; i < nb; i++ {
-		for doesSubnetOverlap(networks, baseSubnet) {
-			baseSubnet = getNextSubnet(baseSubnet)
-		}
-		result = append(result, baseSubnet)
-	}
+	taken := forkDockerSubnets(networks)
+	taken = append(taken, forkHostSubnets()...)
+	taken = append(taken, alsoTaken...)
 
-	if len(result) != nb {
-		return []string{}, errors.New("Not enough subnets available. Try cleaning up networks.")
-	}
-
-	return result, nil
+	return forkPickSubnets(nb, taken)
 }
 
 func CreateReasonableNetwork(name string, networkDef types.NetworkCreate) (types.NetworkCreateResponse, error) {
@@ -89,27 +85,20 @@ func CreateReasonableNetwork(name string, networkDef types.NetworkCreate) (types
 	}
 	
 	if len(networkDef.IPAM.Config) == 0 {
-		subnets, err := findAvailableSubnets(1)
-		if err != nil {
-			return types.NetworkCreateResponse{}, err
-		}
-
 		networkDef.IPAM.Config = []network.IPAMConfig{
-			network.IPAMConfig{
-				Subnet: subnets[0],
-			},
+			network.IPAMConfig{},
 		}
-	} else {
-		subnets, err := findAvailableSubnets(len(networkDef.IPAM.Config))
+	}
+
+	// Fork change (plan 62): only the entries without a subnet get one, chosen
+	// away from the ones the request names; upstream wrote into a copy.
+	explicit, empty := forkExplicitSubnets(networkDef.IPAM.Config)
+	if empty > 0 {
+		subnets, err := forkFindAvailableSubnets(empty, explicit)
 		if err != nil {
 			return types.NetworkCreateResponse{}, err
 		}
-
-		for i, config := range networkDef.IPAM.Config {
-			if config.Subnet == "" {
-				config.Subnet = subnets[i]
-			}
-		}
+		forkFillEmptySubnets(networkDef.IPAM.Config, subnets)
 	}
 
 	return DockerClient.NetworkCreate(DockerContext, name, networkDef)
