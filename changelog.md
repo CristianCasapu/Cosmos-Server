@@ -8,7 +8,13 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.1-fork.47`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.48`, to be part of the next release:
+
+- Nothing yet.
+
+## Fork 0.24.1-fork.48 — 2026-12-05
+
+### Fixed
 
 - A new app's network no longer takes the subnet of the server's home network: on a server on 172.16.0.0/24 the first app network took 172.16.0.0/28 with the router's address as its gateway, the server's DNS stopped answering and the install failed. Cosmos now skips the server's own networks, routes and gateways when it chooses a subnet, and fills subnets left empty in a compose file's network settings (plan 62).
 
