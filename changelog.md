@@ -10,7 +10,9 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 Merged into `custom` since `0.24.1-fork.46`, to be part of the next release:
 
-- Nothing yet.
+### Fixed
+
+- VPN: after every restart of Cosmos, every VPN device (modern and older routers) was refused with "AUTH_FAILED". Cosmos' start makes every file of its configuration folder readable by root only, which included the VPN server's per-device files and revocation list; OpenVPN, running as `nobody`, reads them at each connection. The VPN's files now get their own modes back right after that step (plan 61).
 
 ## Fork 0.24.1-fork.46 — 2026-12-03
 

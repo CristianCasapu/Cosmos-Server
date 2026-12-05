@@ -110,6 +110,15 @@ func startOpenVPN() {
 	go vpnUpdater.Run(make(chan struct{}), vpnDocker)
 }
 
+// repairOpenVPNFileModes runs right after the start's `chmod -R 600` of the
+// configuration folder, which leaves OpenVPN (running as nobody) unable to
+// read its client files and CRL: every client was refused (plan 61).
+func repairOpenVPNFileModes() {
+	if err := openvpn.RepairFileModes(); err != nil {
+		utils.Error("VPN: could not put back the modes of its files; clients may be refused until the next change", err)
+	}
+}
+
 // vpnUpdateNotice tells an update of the VPN server (plan 58): in the
 // notifications and, through them, on Telegram, with the VPN page's Update
 // card as the place to go.

@@ -294,6 +294,7 @@ func cosmos() {
 	// Fix permissions on existing config folder files
 	exec.Command("chmod", "-R", "600", utils.CONFIGFOLDER).Run()
 	exec.Command("chmod", "-R", "+X", utils.CONFIGFOLDER).Run()
+	repairOpenVPNFileModes() // Fork addition: the chmod above locks OpenVPN out of its client files, see fork_openvpn.go (plan 61)
 
 	if utils.IsInsideContainer {
 		utils.Log("Running inside Docker container")
