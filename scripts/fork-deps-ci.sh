@@ -115,7 +115,8 @@ promote)
   ;;
 
 wait-release)
-  sha=$1 tries=${WAIT_TRIES:-90}
+  # fork-release.yml takes 70 to 130 minutes (build, e2e, signing): wait up to 3 hours
+  sha=$1 tries=${WAIT_TRIES:-180}
   for _ in $(seq 1 "$tries"); do
     git fetch -q --tags origin 2>/dev/null || true
     tag=$(git tag --points-at "$sha" --list 'v*-fork.*' | head -n 1)

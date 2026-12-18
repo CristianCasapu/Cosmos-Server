@@ -211,7 +211,9 @@ jobs:
     needs: [guard, prepare, candidate, verify]
     if: always() && needs.guard.result == 'success' && needs.guard.outputs.state != 'busy'
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    # above wait-release's 3 hours: the run of 2026-12-18 was cancelled at 100
+    # minutes, 48 s before its release appeared, and never wrote its status
+    timeout-minutes: 200
     permissions:
       contents: write
       issues: write
