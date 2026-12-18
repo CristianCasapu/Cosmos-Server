@@ -10,3 +10,4 @@ GO-2025-3553  golang-jwt v3: only used by upstream's licence code (src/utils/clo
 
 # npm: not run at all
 GHSA-w5hq-g745-h8pq  uuid 8 in @actions/core of upstream's sponsors script (sponsors.js), which nothing runs
+GHSA-c6wh-w8c3-cv3g  glob 7 in rimraf 3 < flat-cache < file-entry-cache < eslint (devDependency, no script, build or workflow runs it); fixed only in glob 14

@@ -10,7 +10,10 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 Merged into `custom` since `0.24.1-fork.48`, to be part of the next release:
 
-- Nothing yet.
+### Security
+
+- One unauthenticated request could stop Cosmos, and every app behind it, until the service restarted it: a POST to `/oauth2/token` with a client assertion of about 9.4 MB of nested brackets. The OpenID library reads such an assertion before checking it, through go-jose v3, whose JSON decoder exhausts the stack on deep nesting (GO-2026-6812, not fixed in v3). The OpenID routes now read at most 64 KiB of body.
+- Dependencies: go-jose v4 4.1.9 (GO-2026-6810, GO-2026-6812, GO-2026-6813 in the certificate client) and pkg/sftp 1.13.13 (GO-2026-7077); glob 7 in the lint tooling, which nothing runs, is recorded as not applicable.
 
 ## Fork 0.24.1-fork.48 — 2026-12-05
 

@@ -1,16 +1,26 @@
 package main
 
 import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/azukaar/cosmos-server/src/utils"
 	"github.com/gorilla/mux"
+	"github.com/ory/fosite"
+	"github.com/ory/fosite/compose"
+	"github.com/ory/fosite/handler/openid"
+	"github.com/ory/fosite/storage"
 )
 
 // Fork addition: tests of fork_api_inputs.go.
@@ -89,5 +99,77 @@ func TestSignInRoutesReadABoundedBody(t *testing.T) {
 	post(50000)
 	if read > 1024 || !failed {
 		t.Errorf("a body over the limit: %d bytes read, failed %v", read, failed)
+	}
+}
+
+// nestedAssertion is a client_assertion whose claims are {"x":[[[...]]]} nested
+// depth deep, with a signature nobody checks before the claims are decoded.
+func nestedAssertion(depth int) string {
+	claims := `{"x":` + strings.Repeat("[", depth) + strings.Repeat("]", depth) + `}`
+	return base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256"}`)) + "." +
+		base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".c2ln"
+}
+
+// The OpenID token route, composed like the server's (all of fosite's handlers),
+// behind the body limit: a client_assertion of about 9.4 MB of nested brackets,
+// which ends the whole process without the limit (go-jose v3, GO-2026-6812),
+// is refused, and an ordinary form still reaches fosite.
+func TestOpenIDRoutesReadABoundedBody(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := compose.ComposeAllEnabled(&fosite.Config{GlobalSecret: []byte("0123456789abcdef0123456789abcdef")}, storage.NewMemoryStore(), key)
+
+	router := mux.NewRouter()
+	userRouter := router.PathPrefix("/oauth2").Subrouter()
+	serverRouter := router.PathPrefix("/oauth2").Subrouter()
+	limitRequestBodies(maxOAuthBody, userRouter, serverRouter)
+	var reached error
+	serverRouter.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_, reached = provider.NewAccessRequest(context.Background(), r, &openid.DefaultSession{})
+		w.WriteHeader(http.StatusBadRequest)
+	})
+
+	post := func(assertion string) string {
+		reached = nil
+		form := url.Values{
+			"grant_type":            {"client_credentials"},
+			"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+			"client_assertion":      {assertion},
+		}
+		req := httptest.NewRequest("POST", "https://cosmos.example.com/oauth2/token", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		router.ServeHTTP(httptest.NewRecorder(), req)
+		if reached == nil {
+			return "accepted"
+		}
+		e := fosite.ErrorToRFC6749Error(reached)
+		return e.ErrorField + " | " + e.HintField + " | " + e.DebugField
+	}
+
+	// an ordinary request is read whole: fosite gets as far as the assertion's claims
+	if answer := post(nestedAssertion(3)); !strings.Contains(answer, "'sub'") {
+		t.Errorf("an ordinary assertion: fosite answered %q, want the complaint about its missing 'sub' claim", answer)
+	}
+	// the hostile one never reaches the decoder (without the limit this test process
+	// ends here): net/http stops reading at the limit, and for a urlencoded body
+	// ParseMultipartForm drops that error, so fosite sees an empty form
+	if answer := post(nestedAssertion(3_700_000)); !strings.HasPrefix(answer, "invalid_request") || strings.Contains(answer, "'sub'") {
+		t.Errorf("a 9.4 MB nested assertion: fosite answered %q, want invalid_request before its claims are read", answer)
+	}
+	if limit := int64(maxOAuthBody); limit > 1<<20 {
+		t.Errorf("the OpenID body limit is %d bytes; above 1 MiB the nesting it lets through starts to matter", limit)
+	}
+}
+
+// The limit is hooked on the server's own OpenID routers.
+func TestOpenIDBodyLimitIsHooked(t *testing.T) {
+	source, err := os.ReadFile("httpServer.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(source), "limitRequestBodies(maxOAuthBody, userRouter, serverRouter)"); n != 1 {
+		t.Errorf("httpServer.go bounds the bodies of the /oauth2 routers %d times, want exactly once (fork_api_inputs.go)", n)
 	}
 }
