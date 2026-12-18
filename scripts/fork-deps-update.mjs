@@ -76,7 +76,10 @@ const report = {
 // ---------------------------------------------------------------- running programs
 
 function run(cmd, args, opts = {}) {
-  const childEnv = { ...env, ...(opts.env || {}) };
+  // GOTOOLCHAIN=auto for every child: setup-go leaves GOTOOLCHAIN=local in the
+  // job, and once step 1 raises the go line each go command (the version
+  // lookups, go get, the quick checks, govulncheck) needs that toolchain
+  const childEnv = { ...env, GOTOOLCHAIN: 'auto', ...(opts.env || {}) };
   // the quick checks run the dependencies' code: they get no token
   if (opts.untrusted) for (const k of Object.keys(childEnv)) if (/TOKEN|SECRET|ACTIONS_/.test(k)) delete childEnv[k];
   try {
@@ -360,8 +363,8 @@ async function goModules() {
 function goGet(list, heldVersions) {
   const goLine = lib.parseGoMod(read('go.mod')).go;
   try {
-    run('go', ['get', ...list.map((c) => `${c.name}@${c.to}`)], { env: { GOFLAGS: '-mod=mod', GOTOOLCHAIN: 'auto' } });
-    run('go', ['mod', 'tidy'], { env: { GOFLAGS: '-mod=mod', GOTOOLCHAIN: 'auto' } });
+    run('go', ['get', ...list.map((c) => `${c.name}@${c.to}`)], { env: { GOFLAGS: '-mod=mod' } });
+    run('go', ['mod', 'tidy'], { env: { GOFLAGS: '-mod=mod' } });
   } catch (err) {
     return `go get failed: ${lib.safeText(err.message.split('\n').slice(0, 3).join(' '), 200)}`;
   }
@@ -675,8 +678,7 @@ async function main() {
     if (report.changes.length || report.tried.length) record();
     if (advisoryCmd && report.changes.length) {
       const [cmd, ...args] = advisoryCmd.split(/\s+/);
-      // GOTOOLCHAIN=auto: a go line raised above (step 1) needs that toolchain, as in the quick checks
-      try { console.log(run(cmd, args, { timeout: 30 * 60 * 1000, untrusted: true, env: { GOTOOLCHAIN: 'auto' } }).split('\n').slice(-20).join('\n')); }
+      try { console.log(run(cmd, args, { timeout: 30 * 60 * 1000, untrusted: true }).split('\n').slice(-20).join('\n')); }
       catch (err) {
         report.failedStep = 'advisories';
         report.failure = lib.safeText(err.output || err.message, 1500);

@@ -20,6 +20,8 @@ const sha = (c) => c.repeat(40);
 const fakeGo = `
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 const [cmd, ...args] = process.argv.slice(2);
+// the job has GOTOOLCHAIN=local (setup-go); after a raised go line every go command needs auto
+if (process.env.GOTOOLCHAIN !== 'auto') { console.error('stand-in go: run with GOTOOLCHAIN=' + process.env.GOTOOLCHAIN); process.exit(4); }
 let mod = readFileSync('go.mod', 'utf8');
 if (cmd === 'get') {
   for (const a of args) {
@@ -94,7 +96,7 @@ function update(fx, extraEnv = {}) {
     cwd: fx.repo, encoding: 'utf8',
     env: { ...process.env, PATH: `${fx.bin}:${process.env.PATH}`, FORK_DEPS_TODAY: '2026-11-15', FORK_DEPS_RECORDED: join(fx.dir, 'recorded.json'),
       QUICK_CHECKS: `sh ${join(fx.dir, 'quick.sh')}`, ADVISORY_CHECK: `sh ${join(fx.dir, 'advisory.sh')}`, OUT: join(fx.dir, 'report.json'),
-      GIT_CONFIG_NOSYSTEM: '1', ...extraEnv },
+      GIT_CONFIG_NOSYSTEM: '1', GOTOOLCHAIN: 'local', ...extraEnv },
   });
   const report = JSON.parse(readFileSync(join(fx.dir, 'report.json'), 'utf8'));
   return { code: res.status, out: res.stdout + res.stderr, report };
@@ -228,8 +230,8 @@ test('the advisory gate stops the run', () => {
   rmSync(fx.dir, { recursive: true, force: true });
 });
 
-// setup-go leaves GOTOOLCHAIN=local in the job; once the go line is raised the
-// gate's govulncheck needs the new toolchain, like the quick checks and go get
+// setup-go leaves GOTOOLCHAIN=local in the job (update() passes it to every
+// test, and the stand-in go refuses it); the gate's govulncheck needs auto too
 test('the advisory gate may fetch the toolchain a raised go line needs', () => {
   const fx = setup({ goMod: baseGoMod, pkg: basePkg, holds: holdHeld,
     advisory: '[ "$GOTOOLCHAIN" = auto ] || { echo "the gate ran with GOTOOLCHAIN=$GOTOOLCHAIN"; exit 2; }',
