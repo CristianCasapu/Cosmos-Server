@@ -228,6 +228,18 @@ test('the advisory gate stops the run', () => {
   rmSync(fx.dir, { recursive: true, force: true });
 });
 
+// setup-go leaves GOTOOLCHAIN=local in the job; once the go line is raised the
+// gate's govulncheck needs the new toolchain, like the quick checks and go get
+test('the advisory gate may fetch the toolchain a raised go line needs', () => {
+  const fx = setup({ goMod: baseGoMod, pkg: basePkg, holds: holdHeld,
+    advisory: '[ "$GOTOOLCHAIN" = auto ] || { echo "the gate ran with GOTOOLCHAIN=$GOTOOLCHAIN"; exit 2; }',
+    recorded: answers({ 'npm left': [{ version: '1.0.0', time: T(400) }, { version: '1.1.0', time: T(10) }] }) });
+  const { code, report } = update(fx, { GOTOOLCHAIN: 'local' });
+  assert.ok(!report.failedStep, `failed at ${report.failedStep}: ${report.failure}`);
+  assert.equal(code, 0);
+  rmSync(fx.dir, { recursive: true, force: true });
+});
+
 test('the same base and day give the same commits, ids included', () => {
   const rec = answers({ 'npm left': [{ version: '1.0.0', time: T(400) }, { version: '1.1.0', time: T(10) }],
     'npm tool': [{ version: '2.0.0', time: T(400) }, { version: '3.0.0', time: T(30) }] });

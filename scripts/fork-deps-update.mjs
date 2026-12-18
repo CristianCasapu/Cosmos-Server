@@ -675,7 +675,8 @@ async function main() {
     if (report.changes.length || report.tried.length) record();
     if (advisoryCmd && report.changes.length) {
       const [cmd, ...args] = advisoryCmd.split(/\s+/);
-      try { console.log(run(cmd, args, { timeout: 30 * 60 * 1000, untrusted: true }).split('\n').slice(-20).join('\n')); }
+      // GOTOOLCHAIN=auto: a go line raised above (step 1) needs that toolchain, as in the quick checks
+      try { console.log(run(cmd, args, { timeout: 30 * 60 * 1000, untrusted: true, env: { GOTOOLCHAIN: 'auto' } }).split('\n').slice(-20).join('\n')); }
       catch (err) {
         report.failedStep = 'advisories';
         report.failure = lib.safeText(err.output || err.message, 1500);
