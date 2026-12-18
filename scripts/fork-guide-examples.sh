@@ -287,12 +287,12 @@ browser)
   networks
   envs=""
   for a in "$@"; do envs="$envs -e $a"; done
-  if ! in_dind docker image inspect mcr.microsoft.com/playwright:v1.65.1-noble >/dev/null 2>&1; then
-    in_dind docker pull -q mcr.microsoft.com/playwright:v1.65.1-noble >/dev/null
+  if ! in_dind docker image inspect mcr.microsoft.com/playwright:v1.66.0-noble >/dev/null 2>&1; then
+    in_dind docker pull -q mcr.microsoft.com/playwright:v1.66.0-noble >/dev/null
   fi
   if [ ! -d "$SCRATCH/pw/node_modules/playwright" ]; then
     mkdir -p "$SCRATCH/pw" && cp "$here/fork-ci-smoke/package.json" "$here/fork-ci-smoke/package-lock.json" "$SCRATCH/pw/"
-    in_dind docker run --rm -v /scratch/pw:/pw -w /pw mcr.microsoft.com/playwright:v1.65.1-noble npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
+    in_dind docker run --rm -v /scratch/pw:/pw -w /pw mcr.microsoft.com/playwright:v1.66.0-noble npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
   fi
   phase=$(echo "$envs" | sed -n 's/.*PHASE=\([a-z]*\).*/\1/p')
   if [ "$phase" = away ]; then net="--network gx-inet --add-host cosmos.example.org:203.0.113.2"; else net="--network gx-lan --add-host cosmos.example.org:192.168.60.1 --add-host rustfs.local:192.168.60.1"; fi
@@ -300,7 +300,7 @@ browser)
   # shellcheck disable=SC2086
   in_dind docker run --rm --name gx-browser $net --ipc=host $envs -e OUT=/scratch/out/ui \
     -v /repo/scripts:/check/scripts:ro -v /scratch/pw/node_modules:/check/node_modules:ro -v /scratch:/scratch -w /check \
-    mcr.microsoft.com/playwright:v1.65.1-noble node scripts/fork-ui-check-guides.mjs
+    mcr.microsoft.com/playwright:v1.66.0-noble node scripts/fork-ui-check-guides.mjs
   ;;
 clean)
   touch "$SCRATCH/run/stop" 2>/dev/null || true

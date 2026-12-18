@@ -32,7 +32,7 @@
 # scripts/fork-ci-smoke/package-lock.json pins (the script refuses to run otherwise).
 set -eu
 
-PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")

@@ -7,7 +7,7 @@
 //
 //   sh scripts/fork-telegram-messages-e2e.sh up
 //   docker run --rm --network cosmos-tgmsg-net --ipc=host -v "$PWD/scripts:/work" -v <node_modules with playwright>:/work/node_modules \
-//     -v <shots>:/shots -e FAKE=http://<SUBNET>.20:8080 -w /work mcr.microsoft.com/playwright:v1.65.1-noble node fork-ui-check-telegram-messages.mjs
+//     -v <shots>:/shots -e FAKE=http://<SUBNET>.20:8080 -w /work mcr.microsoft.com/playwright:v1.66.0-noble node fork-ui-check-telegram-messages.mjs
 //
 // BASE (http://cosmos.example.org:2052), FAKE (the stand-in's control
 // port), ENGINES (chromium,firefox,webkit), SIZES (d,m), SHOTS (/shots).
