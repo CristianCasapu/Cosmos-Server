@@ -1,6 +1,6 @@
 module github.com/azukaar/cosmos-server
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/256dpi/lungo v0.4.0
