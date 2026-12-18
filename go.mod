@@ -40,7 +40,7 @@ require (
 	github.com/libdns/porkbun v1.1.0
 	github.com/libdns/route53 v1.6.3
 	github.com/miekg/dns v1.1.74
-	github.com/moby/sys/mountinfo v0.7.4
+	github.com/moby/sys/mountinfo v0.8.0
 	github.com/mxk/go-flowrate v0.0.0-20140419014527-cca7078d478f
 	github.com/natefinch/lumberjack v2.0.0+incompatible
 	github.com/nats-io/nats-server/v2 v2.14.6
