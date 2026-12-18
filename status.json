@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "run": 50249864363,
-  "at": "2026-12-18T07:59:32Z",
+  "run": 50312899531,
+  "at": "2026-12-18T14:37:57Z",
   "outcome": "failed",
   "failedStep": "advisories",
   "issue": 4,
-  "failure": "go: downloading golang.org/x/vuln v1.9.0 go: downloading golang.org/x/telemetry v0.0.0-20261010193011-f71dc92da45e go: downloading golang.org/x/mod v0.42.0 go: downloading golang.org/x/tools v0.52.0 go: downloading golang.org/x/sync v0.24.0 govulncheck: loading packages: err: exit status 1: stderr: go: go.mod requires go >= 1.27.5 (running go 1.27.4; GOTOOLCHAIN=local) exit status 1 govulncheck could not run",
+  "failure": "Findings: 7, already explained: 6 New findings, not yet explained in scripts/fork-deps-known.txt: GO-2026-7051 https://pkg.go.dev/vuln/GO-2026-7051",
   "changes": [
     {
       "eco": "toolchain",
@@ -252,45 +252,31 @@
   "tried": [
     {
       "eco": "npm",
-      "name": "@testing-library/jest-dom",
-      "from": "5.17.0",
-      "to": "8.0.0",
-      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (556.535181ms)"
+      "name": "eslint-config-prettier",
+      "from": "8.10.2",
+      "to": "10.2.0",
+      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (609.029886ms)"
     },
     {
       "eco": "npm",
-      "name": "express",
-      "from": "4.22.3",
-      "to": "5.3.0",
-      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (552.935707ms)"
-    },
-    {
-      "eco": "npm",
-      "name": "framer-motion",
-      "from": "14.14.0",
-      "to": "15.0.2",
-      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (518.58861ms)"
-    },
-    {
-      "eco": "npm",
-      "name": "@babel/core",
-      "from": "7.29.17",
-      "to": "8.1.5",
-      "reason": "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before=2026-12-11T00:00:00.000Z failed: npm warn 100 more (@babel/eslint-parser, ...)"
-    },
-    {
-      "eco": "npm",
-      "name": "@babel/eslint-parser",
-      "from": "7.29.17",
-      "to": "8.1.5",
+      "name": "eslint-plugin-prettier",
+      "from": "4.2.5",
+      "to": "5.5.7",
       "reason": "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before=2026-12-11T00:00:00.000Z failed: npm error code ERESOLVE"
     },
     {
       "eco": "npm",
-      "name": "eslint",
-      "from": "8.57.1",
-      "to": "10.16.0",
-      "reason": "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before=2026-12-11T00:00:00.000Z failed: npm warn node_modules/eslint"
+      "name": "eslint-plugin-react-hooks",
+      "from": "4.6.2",
+      "to": "7.1.1",
+      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (697.397227ms)"
+    },
+    {
+      "eco": "npm",
+      "name": "prettier",
+      "from": "2.8.8",
+      "to": "3.10.2",
+      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (610.13946ms)"
     }
   ],
   "left": [
@@ -310,31 +296,45 @@
     },
     {
       "eco": "npm",
-      "name": "eslint-config-prettier",
-      "from": "8.10.2",
-      "to": "10.2.0",
-      "reason": "more than 6 majors this week: next week"
+      "name": "@testing-library/jest-dom",
+      "from": "5.17.0",
+      "to": "8.0.0",
+      "reason": "failed at this version last time: tried again when a newer one appears"
     },
     {
       "eco": "npm",
-      "name": "eslint-plugin-prettier",
-      "from": "4.2.5",
-      "to": "5.5.7",
-      "reason": "more than 6 majors this week: next week"
+      "name": "express",
+      "from": "4.22.3",
+      "to": "5.3.0",
+      "reason": "failed at this version last time: tried again when a newer one appears"
     },
     {
       "eco": "npm",
-      "name": "eslint-plugin-react-hooks",
-      "from": "4.6.2",
-      "to": "7.1.1",
-      "reason": "more than 6 majors this week: next week"
+      "name": "framer-motion",
+      "from": "14.14.0",
+      "to": "15.0.2",
+      "reason": "failed at this version last time: tried again when a newer one appears"
     },
     {
       "eco": "npm",
-      "name": "prettier",
-      "from": "2.8.8",
-      "to": "3.10.2",
-      "reason": "more than 6 majors this week: next week"
+      "name": "@babel/core",
+      "from": "7.29.13",
+      "to": "8.1.5",
+      "reason": "failed at this version last time: tried again when a newer one appears"
+    },
+    {
+      "eco": "npm",
+      "name": "@babel/eslint-parser",
+      "from": "7.29.13",
+      "to": "8.1.5",
+      "reason": "failed at this version last time: tried again when a newer one appears"
+    },
+    {
+      "eco": "npm",
+      "name": "eslint",
+      "from": "8.57.1",
+      "to": "10.16.0",
+      "reason": "failed at this version last time: tried again when a newer one appears"
     }
   ]
 }
