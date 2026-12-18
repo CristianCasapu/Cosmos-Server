@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "run": 50312899531,
-  "at": "2026-12-18T14:37:57Z",
+  "run": 50345128095,
+  "at": "2026-12-18T17:12:38Z",
   "outcome": "failed",
-  "failedStep": "advisories",
+  "failedStep": "checks",
   "issue": 4,
-  "failure": "Findings: 7, already explained: 6 New findings, not yet explained in scripts/fork-deps-known.txt: GO-2026-7051 https://pkg.go.dev/vuln/GO-2026-7051",
+  "failure": "The full checks (fork-ci.yml) failed on the candidate, which has no major left to drop.\n\nJob: verify / verify\n  failed step: Run ./.github/actions/fork-build",
   "changes": [
     {
       "eco": "toolchain",
@@ -14,6 +14,78 @@
       "to": "1.27.5",
       "kind": "minor",
       "ageDays": 14
+    },
+    {
+      "eco": "go",
+      "name": "github.com/docker/cli",
+      "from": "v26.1.4+incompatible",
+      "to": "v26.1.5+incompatible",
+      "kind": "minor",
+      "ageDays": 898
+    },
+    {
+      "eco": "go",
+      "name": "github.com/go-acme/lego/v5",
+      "from": "v5.6.0",
+      "to": "v5.10.0",
+      "kind": "minor",
+      "ageDays": 8
+    },
+    {
+      "eco": "go",
+      "name": "github.com/go-co-op/gocron/v2",
+      "from": "v2.23.1",
+      "to": "v2.23.2",
+      "kind": "minor",
+      "ageDays": 30
+    },
+    {
+      "eco": "go",
+      "name": "github.com/libdns/gandi",
+      "from": "v1.1.0",
+      "to": "v1.2.1",
+      "kind": "minor",
+      "ageDays": 69
+    },
+    {
+      "eco": "go",
+      "name": "github.com/libdns/ovh",
+      "from": "v1.1.0",
+      "to": "v1.1.1",
+      "kind": "minor",
+      "ageDays": 8
+    },
+    {
+      "eco": "go",
+      "name": "github.com/libdns/route53",
+      "from": "v1.6.2",
+      "to": "v1.6.3",
+      "kind": "minor",
+      "ageDays": 36
+    },
+    {
+      "eco": "go",
+      "name": "github.com/miekg/dns",
+      "from": "v1.1.73",
+      "to": "v1.1.74",
+      "kind": "minor",
+      "ageDays": 16
+    },
+    {
+      "eco": "go",
+      "name": "github.com/moby/sys/mountinfo",
+      "from": "v0.7.3",
+      "to": "v0.7.4",
+      "kind": "minor",
+      "ageDays": 17
+    },
+    {
+      "eco": "go",
+      "name": "modernc.org/sqlite",
+      "from": "v1.62.0",
+      "to": "v1.64.0",
+      "kind": "minor",
+      "ageDays": 17
     },
     {
       "eco": "npm",
@@ -248,38 +320,53 @@
       "ageDays": 0
     }
   ],
-  "dropped": [],
+  "dropped": [
+    {
+      "eco": "go",
+      "name": "golang.org/x/net",
+      "from": "v0.64.0",
+      "to": "v0.65.0",
+      "reason": "full checks failed in run 50322844060"
+    },
+    {
+      "eco": "go",
+      "name": "golang.org/x/crypto",
+      "from": "v0.59.0",
+      "to": "v0.61.0",
+      "reason": "full checks failed in run 50341644050"
+    },
+    {
+      "eco": "go",
+      "name": "github.com/moby/sys/mountinfo",
+      "from": "v0.7.4",
+      "to": "v0.8.0",
+      "reason": "full checks failed in run 50343378643"
+    }
+  ],
   "tried": [
     {
       "eco": "npm",
-      "name": "eslint-config-prettier",
-      "from": "8.10.2",
-      "to": "10.2.0",
-      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (609.029886ms)"
+      "name": "@testing-library/jest-dom",
+      "from": "5.17.0",
+      "to": "8.0.0",
+      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (532.240859ms)"
     },
     {
       "eco": "npm",
-      "name": "eslint-plugin-prettier",
-      "from": "4.2.5",
-      "to": "5.5.7",
-      "reason": "npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before=2026-12-11T00:00:00.000Z failed: npm error code ERESOLVE"
-    },
-    {
-      "eco": "npm",
-      "name": "eslint-plugin-react-hooks",
-      "from": "4.6.2",
-      "to": "7.1.1",
-      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (697.397227ms)"
-    },
-    {
-      "eco": "npm",
-      "name": "prettier",
-      "from": "2.8.8",
-      "to": "3.10.2",
-      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (610.13946ms)"
+      "name": "express",
+      "from": "4.22.3",
+      "to": "5.3.0",
+      "reason": "quick checks: ✔ majors one at a time: a failing one is undone and recorded, a passing one is its own commit, a group moves together (547.546371ms)"
     }
   ],
   "left": [
+    {
+      "eco": "go",
+      "name": "github.com/gorilla/websocket",
+      "from": "v1.5.4-0.20240701034025-d67f41855da4",
+      "to": "v1.5.3",
+      "reason": "an untagged version is in use: by hand"
+    },
     {
       "eco": "action",
       "name": "actions/setup-go",
@@ -296,44 +383,58 @@
     },
     {
       "eco": "npm",
-      "name": "@testing-library/jest-dom",
-      "from": "5.17.0",
-      "to": "8.0.0",
-      "reason": "failed at this version last time: tried again when a newer one appears"
-    },
-    {
-      "eco": "npm",
-      "name": "express",
-      "from": "4.22.3",
-      "to": "5.3.0",
-      "reason": "failed at this version last time: tried again when a newer one appears"
-    },
-    {
-      "eco": "npm",
       "name": "framer-motion",
       "from": "14.14.0",
       "to": "15.0.2",
-      "reason": "failed at this version last time: tried again when a newer one appears"
+      "reason": "more than 6 majors this week: next week"
     },
     {
       "eco": "npm",
       "name": "@babel/core",
       "from": "7.29.13",
       "to": "8.1.5",
-      "reason": "failed at this version last time: tried again when a newer one appears"
+      "reason": "more than 6 majors this week: next week"
     },
     {
       "eco": "npm",
       "name": "@babel/eslint-parser",
       "from": "7.29.13",
       "to": "8.1.5",
-      "reason": "failed at this version last time: tried again when a newer one appears"
+      "reason": "more than 6 majors this week: next week"
     },
     {
       "eco": "npm",
       "name": "eslint",
       "from": "8.57.1",
       "to": "10.16.0",
+      "reason": "more than 6 majors this week: next week"
+    },
+    {
+      "eco": "npm",
+      "name": "eslint-config-prettier",
+      "from": "8.10.2",
+      "to": "10.2.0",
+      "reason": "failed at this version last time: tried again when a newer one appears"
+    },
+    {
+      "eco": "npm",
+      "name": "eslint-plugin-prettier",
+      "from": "4.2.5",
+      "to": "5.5.7",
+      "reason": "failed at this version last time: tried again when a newer one appears"
+    },
+    {
+      "eco": "npm",
+      "name": "eslint-plugin-react-hooks",
+      "from": "4.6.2",
+      "to": "7.1.1",
+      "reason": "failed at this version last time: tried again when a newer one appears"
+    },
+    {
+      "eco": "npm",
+      "name": "prettier",
+      "from": "2.8.8",
+      "to": "3.10.2",
       "reason": "failed at this version last time: tried again when a newer one appears"
     }
   ]
