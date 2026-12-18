@@ -5,6 +5,9 @@
 
 # Go (govulncheck, reachable)
 GO-2025-3553  golang-jwt v3: only used by upstream's licence code (src/utils/cloud.go), which the fork never changes
+GO-2026-6810  go-jose v3 via fosite 0.49 (its latest; no fixed v3): a large RSA key in a JWT header; the /oauth2 routes refuse a header over 2 KiB or in JSON form (src/fork_api_inputs.go, about 10 ms at worst)
+GO-2026-6812  go-jose v3 via fosite: deep JSON nesting; the /oauth2 routes read at most 64 KiB (24 000 levels, the stack holds millions) and a query is bounded by the 1 MB header limit; Cosmos' own call (detect-callback) reads its own id token
+GO-2026-6813  go-jose v3 via fosite: the same nesting (bounded as above) and CBC-HMAC decryption, which nothing in Cosmos does (fosite only signs and verifies)
 
 # npm: in the bundle
 

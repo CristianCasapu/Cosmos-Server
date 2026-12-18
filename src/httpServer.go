@@ -1419,7 +1419,7 @@ func InitServer() *mux.Router {
 
 	serverRouter := router.PathPrefix("/oauth2").Subrouter()
 	SecureAPI(serverRouter, true, true, true)
-	limitRequestBodies(maxOAuthBody, userRouter, serverRouter) // Fork addition: the OpenID routes read a bounded body, see fork_api_inputs.go
+	guardOpenIDRoutes(userRouter, serverRouter) // Fork addition: the OpenID routes read a bounded body and bounded JWT headers, see fork_api_inputs.go
 
 	authorizationserver.RegisterHandlers(wellKnownRouter, userRouter, serverRouter)
 	

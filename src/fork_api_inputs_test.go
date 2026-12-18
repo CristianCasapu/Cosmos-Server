@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -124,7 +126,7 @@ func TestOpenIDRoutesReadABoundedBody(t *testing.T) {
 	router := mux.NewRouter()
 	userRouter := router.PathPrefix("/oauth2").Subrouter()
 	serverRouter := router.PathPrefix("/oauth2").Subrouter()
-	limitRequestBodies(maxOAuthBody, userRouter, serverRouter)
+	guardOpenIDRoutes(userRouter, serverRouter)
 	var reached error
 	serverRouter.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		_, reached = provider.NewAccessRequest(context.Background(), r, &openid.DefaultSession{})
@@ -169,7 +171,105 @@ func TestOpenIDBodyLimitIsHooked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(source), "limitRequestBodies(maxOAuthBody, userRouter, serverRouter)"); n != 1 {
-		t.Errorf("httpServer.go bounds the bodies of the /oauth2 routers %d times, want exactly once (fork_api_inputs.go)", n)
+	if n := strings.Count(string(source), "guardOpenIDRoutes(userRouter, serverRouter)"); n != 1 {
+		t.Errorf("httpServer.go guards the /oauth2 routers %d times, want exactly once (fork_api_inputs.go)", n)
+	}
+}
+
+// keyInHeader is a JWT whose header carries an RSA key of 2×bits bits, the
+// shape of GO-2026-6810: go-jose v3 validates the key while it reads the header.
+// The numbers need not be primes: the cost is spent before that is found out.
+func keyInHeader(t *testing.T, bits int) (header map[string]any, token string) {
+	t.Helper()
+	b := func(x *big.Int) string { return base64.RawURLEncoding.EncodeToString(x.Bytes()) }
+	odd := func() *big.Int {
+		x, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), uint(bits)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.SetBit(x, bits-1, 1).SetBit(x, 0, 1)
+	}
+	p, q := odd(), odd()
+	n := new(big.Int).Mul(p, q)
+	header = map[string]any{"alg": "RS256", "jwk": map[string]string{"kty": "RSA", "n": b(n), "e": "AQAB", "d": b(new(big.Int).Sub(n, big.NewInt(3))), "p": b(p), "q": b(q)}}
+	raw, _ := json.Marshal(header)
+	return header, base64.RawURLEncoding.EncodeToString(raw) + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"x"}`)) + ".c2ln"
+}
+
+// The OpenID routes, composed like the server's, refuse a JWT that carries a
+// large key in its header, in the form and in the address, compact or in JSON
+// form, before fosite reads it; without the guard each of these costs about 45
+// seconds of processor (go-jose v3, GO-2026-6810). An ordinary header just
+// under the limit still reaches fosite.
+func TestOpenIDRoutesRefuseAKeyInTheHeader(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := compose.ComposeAllEnabled(&fosite.Config{GlobalSecret: []byte("0123456789abcdef0123456789abcdef")}, storage.NewMemoryStore(), key)
+
+	router := mux.NewRouter()
+	userRouter := router.PathPrefix("/oauth2").Subrouter()
+	serverRouter := router.PathPrefix("/oauth2").Subrouter()
+	guardOpenIDRoutes(userRouter, serverRouter)
+	reached := false
+	serverRouter.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		reached = true
+		provider.NewAccessRequest(context.Background(), r, &openid.DefaultSession{})
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	userRouter.HandleFunc("/auth", func(w http.ResponseWriter, r *http.Request) {
+		reached = true
+		provider.NewAuthorizeRequest(context.Background(), r)
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	send := func(req *http.Request) (bool, *httptest.ResponseRecorder) {
+		reached = false
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return reached, rec
+	}
+	post := func(field, value string) (bool, *httptest.ResponseRecorder) {
+		form := url.Values{"grant_type": {"client_credentials"}, "client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}, field: {value}}
+		req := httptest.NewRequest("POST", "https://cosmos.example.com/oauth2/token", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return send(req)
+	}
+
+	header, forged := keyInHeader(t, 16384)
+	if len(forged) >= maxOAuthBody-1024 {
+		t.Fatalf("the forged JWT is %d bytes, it must fit within the body limit to test the header limit", len(forged))
+	}
+	jsonForm, _ := json.Marshal(map[string]any{"protected": base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256"}`)), "header": header,
+		"payload": base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"x"}`)), "signature": "c2ln"})
+	refused := map[string]func() (bool, *httptest.ResponseRecorder){
+		"client_assertion in the form":  func() (bool, *httptest.ResponseRecorder) { return post("client_assertion", forged) },
+		"assertion in the form":         func() (bool, *httptest.ResponseRecorder) { return post("assertion", forged) },
+		"client_assertion in JSON form": func() (bool, *httptest.ResponseRecorder) { return post("client_assertion", " \n"+string(jsonForm)) },
+		"request in the address": func() (bool, *httptest.ResponseRecorder) {
+			return send(httptest.NewRequest("GET", "https://cosmos.example.com/oauth2/auth?request="+forged, nil))
+		},
+		"id_token_hint in the address, with spaces": func() (bool, *httptest.ResponseRecorder) {
+			return send(httptest.NewRequest("GET", "https://cosmos.example.com/oauth2/auth?id_token_hint="+url.QueryEscape(forged[:10]+" \t"+forged[10:]), nil))
+		},
+	}
+	for name, try := range refused {
+		got, rec := try()
+		if got || rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"error":"invalid_request"`) {
+			t.Errorf("%s: reached fosite %v, answered %d %q; want refused before fosite with invalid_request", name, got, rec.Code, rec.Body.String())
+		}
+	}
+
+	// a header just under the limit (a long key id, no key) is passed on
+	pad := strings.Repeat("k", maxJOSEHeader*3/4-64)
+	ordinary := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","kid":"`+pad+`"}`)) + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"x":1}`)) + ".c2ln"
+	if len(strings.SplitN(ordinary, ".", 2)[0]) > maxJOSEHeader {
+		t.Fatal("the ordinary header is over the limit, fix the test")
+	}
+	if got, rec := post("client_assertion", ordinary); !got {
+		t.Errorf("an ordinary client_assertion was refused: %d %q", rec.Code, rec.Body.String())
+	}
+	if got, rec := send(httptest.NewRequest("GET", "https://cosmos.example.com/oauth2/auth?client_id=x&state=a.b.c", nil)); !got {
+		t.Errorf("an ordinary authorization request was refused: %d %q", rec.Code, rec.Body.String())
 	}
 }

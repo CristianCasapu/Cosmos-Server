@@ -13,6 +13,7 @@ Merged into `custom` since `0.24.1-fork.48`, to be part of the next release:
 ### Security
 
 - One unauthenticated request could stop Cosmos, and every app behind it, until the service restarted it: a POST to `/oauth2/token` with a client assertion of about 9.4 MB of nested brackets. The OpenID library reads such an assertion before checking it, through go-jose v3, whose JSON decoder exhausts the stack on deep nesting (GO-2026-6812, not fixed in v3). The OpenID routes now read at most 64 KiB of body.
+- One unauthenticated request of 44 KB could keep a processor core busy for about 45 seconds, so a few dozen a minute could take the server's processor: go-jose v3 validates an RSA key placed in a JWT's header with no bound on its size (GO-2026-6810, not fixed in v3), and the OpenID library reads that header first. The OpenID routes now refuse a JWT whose header is longer than 2 KiB (an ordinary one is under 200 bytes), and a client assertion, assertion, request or ID token hint in JSON form.
 - Dependencies: go-jose v4 4.1.9 (GO-2026-6810, GO-2026-6812, GO-2026-6813 in the certificate client) and pkg/sftp 1.13.13 (GO-2026-7077); glob 7 in the lint tooling, which nothing runs, is recorded as not applicable.
 
 ## Fork 0.24.1-fork.48 — 2026-12-05
