@@ -242,6 +242,20 @@ test('the advisory gate may fetch the toolchain a raised go line needs', () => {
   rmSync(fx.dir, { recursive: true, force: true });
 });
 
+test('a new Node line moves the image names in the scripts, not in their tests', () => {
+  const fixture = '// node:26 is a fixture here\nconst y = 1;\n';
+  const fx = setup({ goMod: baseGoMod, pkg: basePkg, holds: holdHeld, extraFiles: { 'scripts/check.test.mjs': fixture },
+    recorded: answers({ 'node-index': [{ version: 'v26.13.1', date: '2026-04-20', lts: 'Lithium' }, { version: 'v28.1.0', date: '2026-04-21', lts: false },
+      { version: 'v28.9.0', date: '2026-10-20', lts: 'Neon' }], 'image node:28': true }) });
+  const { code, report } = update(fx);
+  assert.ok(!report.failedStep, `failed at ${report.failedStep}: ${report.failure}`);
+  assert.equal(code, 0);
+  assert.ok(report.changes.some((c) => c.eco === 'node' && c.to === '28'), JSON.stringify(report.changes));
+  assert.match(readFileSync(join(fx.repo, 'scripts/check.mjs'), 'utf8'), /node:28;/);
+  assert.equal(readFileSync(join(fx.repo, 'scripts/check.test.mjs'), 'utf8'), fixture);
+  rmSync(fx.dir, { recursive: true, force: true });
+});
+
 test('the same base and day give the same commits, ids included', () => {
   const rec = answers({ 'npm left': [{ version: '1.0.0', time: T(400) }, { version: '1.1.0', time: T(10) }],
     'npm tool': [{ version: '2.0.0', time: T(400) }, { version: '3.0.0', time: T(30) }] });

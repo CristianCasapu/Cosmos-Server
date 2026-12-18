@@ -528,9 +528,11 @@ async function actions() {
     planned.map((c) => `- ${c.name} ${c.from} -> ${c.to} (${c.sha}, published ${c.time.slice(0, 10)})`).join('\n'), planned.map(lib.trailer));
 }
 
-// images in scripts/*.mjs|*.sh
+// images in scripts/*.mjs|*.sh; not in the tests, whose image names are
+// fixtures (the run of 2026-12-18 moved Playwright in fork-deps-lib.test.mjs
+// and failed its own checks)
 function scriptFiles() {
-  return run('git', ['ls-files', 'scripts']).split('\n').filter((f) => /^scripts\/[^/]+\.(mjs|sh)$/.test(f));
+  return run('git', ['ls-files', 'scripts']).split('\n').filter((f) => /^scripts\/[^/]+\.(mjs|sh)$/.test(f) && !f.endsWith('.test.mjs'));
 }
 
 function replaceImagesInScripts(image, from, to) {
