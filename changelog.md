@@ -8,7 +8,13 @@ The full description of every change, with its files and routes, is in [`FORK.md
 
 ## Fork: Unreleased
 
-Merged into `custom` since `0.24.1-fork.48`, to be part of the next release:
+Merged into `custom` since `0.24.1-fork.49`, to be part of the next release:
+
+### Changed
+
+- Based on upstream Cosmos-Server 0.24.2: HTTP/2 no longer stops at random after a restart of the HTTPS server, which made the panel unreachable from browsers.
+
+## Fork 0.24.1-fork.49 — 2026-12-18
 
 ### Security
 
@@ -531,6 +537,9 @@ First release of the fork, on upstream Cosmos-Server 0.23.4.
 # Upstream's changelog
 
 *Upstream Cosmos-Server's history, unchanged.*
+
+## Version 0.24.2
+ - Fix HTTP/2 randomly dying after a restart of the HTTPS server, making the UI unreachable from browsers
 
 ## Version 0.24.0
  - Each domain now has its own HTTPS and DynDNS settings (existing HTTPS setups are migrated automatically)

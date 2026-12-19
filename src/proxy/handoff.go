@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -78,10 +79,21 @@ type httpHandoff struct {
 
 var currentHTTPHandoff atomic.Pointer[httpHandoff]
 
+// startHTTP2 names "h2" before any Serve runs: a plain Serve going first would otherwise disable HTTP/2 for the whole server.
+func startHTTP2(srv *http.Server) {
+	if srv.TLSConfig == nil {
+		srv.TLSConfig = &tls.Config{}
+	}
+	if !slices.Contains(srv.TLSConfig.NextProtos, "h2") {
+		srv.TLSConfig.NextProtos = append(slices.Clone(srv.TLSConfig.NextProtos), "h2")
+	}
+}
+
 // StartHTTPHandoff serves the handed-off connections with srv, over TLS
 // (srv.TLSConfig) when withTLS, and over plain HTTP in every case. Call it
 // before the socket proxy starts; srv.Shutdown closes the listeners.
 func StartHTTPHandoff(srv *http.Server, withTLS bool) {
+	startHTTP2(srv)
 	h := &httpHandoff{plain: newHandoffListener()}
 	if withTLS {
 		h.tls = newHandoffListener()
