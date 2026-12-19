@@ -30,9 +30,11 @@
 name: Automatic dependency update
 
 on:
-  # Enabled by the owner once the first run by hand passed:
-  # schedule:
-  #   - cron: '17 15 * * 6'
+  # Saturdays 15:17 UTC: a release is out by the evening and servers install it
+  # at their maintenance time. Enabled by the owner on 2026-12-19, after the
+  # run by hand of 2026-12-18 was released as 0.24.1-fork.49.
+  schedule:
+    - cron: '17 15 * * 6'
   workflow_dispatch:
     inputs:
       mode:

@@ -99,8 +99,9 @@ administrator's address, the caps of 500 rules and 60 blocks an hour.
 
 ## Automatic updates: left for later (2026-11-15)
 
-The weekly schedule of `fork-deps-update.yml` is commented out until a first
-run by hand went well; only that run can prove that the workflow's token may
+The weekly schedule of `fork-deps-update.yml` was commented out until a first
+run by hand went well (switched on 2026-12-19, after the run of 2026-12-18
+was released as 0.24.1-fork.49); only that run could prove that the workflow's token may
 push action pins, the queued retry without the newest major, reading job
 logs while a run is going, the status branch served by
 `raw.githubusercontent.com`, the smoke on a real runner and the release
