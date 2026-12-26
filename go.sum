@@ -773,8 +773,8 @@ github.com/anacrolix/generics v0.1.0 h1:r6OgogjCdml3K5A8ixUG0X9DM4jrQiMfIkZiBOGv
 github.com/anacrolix/generics v0.1.0/go.mod h1:MN3ve08Z3zSV/rTuX/ouI4lNdlfTxgdafQJiLzyNRB8=
 github.com/anacrolix/log v0.17.0 h1:cZvEGRPCbIg+WK+qAxWj/ap2Gj8cx1haOCSVxNZQpK4=
 github.com/anacrolix/log v0.17.0/go.mod h1:m0poRtlr41mriZlXBQ9SOVZ8yZBkLjOkDhd5Li5pITA=
-github.com/analogj/scrutiny v0.10.0 h1:LHfo13WN/HW5kGfMPcjme4BYcIUM+FNH+nKmfD65j0c=
-github.com/analogj/scrutiny v0.10.0/go.mod h1:bnnp0jS90pQRozfFgztYy7UnIdLtjM+HrXByHzDHc8Q=
+github.com/analogj/scrutiny v0.11.0 h1:/Vu+NsK7EIcNfEkUIvjpzuZOzpIHKC+uqOJ6gzC69wc=
+github.com/analogj/scrutiny v0.11.0/go.mod h1:bnnp0jS90pQRozfFgztYy7UnIdLtjM+HrXByHzDHc8Q=
 github.com/anatol/smart.go v0.0.0-20260913233941-486c28b93357 h1:90gvAnBenCjHQqTO2jNTmFV3eChQj8LPvm/9M5aEGyw=
 github.com/anatol/smart.go v0.0.0-20260913233941-486c28b93357/go.mod h1:PrHdljtLe/VXVRH+zAJOcPjHkOHjF8/T2Arblruu/ac=
 github.com/anatol/vmtest v0.0.0-20260313235012-c2b0479898b4 h1:E9KSKETdT7YYxgOAWMRshWLoMF40nV53ZFTPskPXUTI=

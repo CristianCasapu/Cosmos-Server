@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/256dpi/lungo v0.4.0
 	github.com/Masterminds/semver v1.5.0
-	github.com/analogj/scrutiny v0.10.0
+	github.com/analogj/scrutiny v0.11.0
 	github.com/anatol/smart.go v0.0.0-20260913233941-486c28b93357
 	github.com/creack/pty v1.1.24
 	github.com/dell/csi-baremetal v1.7.0
