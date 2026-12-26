@@ -24,7 +24,7 @@ SCRATCH=${SCRATCH:-/storage/dev/.cache/cosmos-links/check}
 OUT=${OUT:-$SCRATCH/out}
 HOME_NET=${HOME_NET:-192.168.77}
 INET_NET=${INET_NET:-203.0.113}
-PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble
 say() { echo "app-links: $*"; }
 
 case "${1:-}" in

@@ -12,7 +12,7 @@
 // of the test's own; SETUP_CODE is its code (cat <its config
 // folder>/setup-code); ENGINE (chromium, firefox or webkit), SIZE (d: 1366x900,
 // m: 390x844), OUT for the screenshots. Run from the Playwright image on that
-// network, with playwright@1.66.0 installed.
+// network, with playwright@1.66.1 installed.
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdirSync } from 'node:fs';
 

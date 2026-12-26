@@ -25,7 +25,7 @@
 // sonarr leftover is removed through its confirmation dialog.
 // Run from the Playwright image on the same network:
 //   docker run --rm --network <net> --ipc=host -v <dir with this script>:/work -w /work \
-//     mcr.microsoft.com/playwright:v1.66.0-noble sh -c 'npm i playwright@1.66.0 && node fork-ui-check-leftovers.mjs'
+//     mcr.microsoft.com/playwright:v1.66.1-noble sh -c 'npm i playwright@1.66.1 && node fork-ui-check-leftovers.mjs'
 // Screenshots go to ./shots.
 //
 // SETUP_CODE: the fresh test instance's one-time setup code, which its wizard asks for: cat <its config folder>/setup-code (src/fork_setup_code.go).

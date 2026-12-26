@@ -18,7 +18,7 @@ SCRATCH=${SCRATCH:-/storage/dev/.cache/$PREFIX}
 ENGINES=${ENGINES:-chromium,firefox,webkit}
 SIZES=${SIZES:-d,m}
 PROFILES=${PROFILES:-none,home,upnp,forward}
-PLAYWRIGHT_IMAGE=${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.66.0-noble}
+PLAYWRIGHT_IMAGE=${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble}
 BASE_IMAGE=${BASE_IMAGE:-debian:13}
 : "${BIN:?BIN: the cosmos binary}" "${STATIC:?STATIC: a built panel (./static)}"
 
@@ -33,7 +33,7 @@ clean
 mkdir -p "$SCRATCH/pw/out"
 docker network create "$PREFIX-net" >/dev/null
 cp "$here/fork-ui-check-setup-code.mjs" "$SCRATCH/pw/"
-docker run --rm --name "$PREFIX-pw" -v "$SCRATCH/pw:/work" -w /work "$PLAYWRIGHT_IMAGE" sh -c 'npm i --silent playwright@1.66.0 >/dev/null 2>&1'
+docker run --rm --name "$PREFIX-pw" -v "$SCRATCH/pw:/work" -w /work "$PLAYWRIGHT_IMAGE" sh -c 'npm i --silent playwright@1.66.1 >/dev/null 2>&1'
 
 # profile <kind>: the file install.sh writes, with the answers of that kind
 profile() {
